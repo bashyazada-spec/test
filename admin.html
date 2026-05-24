@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard | Chef Buster</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="flex h-screen overflow-hidden antialiased">
+
+<!-- Toast -->
+<div id="toast-container" class="fixed top-6 right-6 z-[100] flex flex-col gap-3"></div>
+
+<!-- PASSWORD MODAL -->
+<div id="pw-modal" class="fixed inset-0 z-[200] flex items-center justify-center p-4 hidden">
+  <div class="absolute inset-0 bg-black/95 backdrop-blur-sm" onclick="closePwModal()"></div>
+  <div class="bg-[#111113] border border-amber-500/20 p-8 rounded-2xl w-full max-w-sm relative modal-enter shadow-2xl shadow-amber-900/20">
+    <div class="flex flex-col items-center mb-6">
+      <div class="w-14 h-14 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-3">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <h3 class="text-xl font-bold accent-font tracking-wider text-white">Owner Access</h3>
+      <p class="text-zinc-500 text-xs mt-1">Enter your owner password to continue</p>
+    </div>
+    <div class="space-y-4">
+      <div class="relative">
+        <input type="password" id="pw-input" placeholder="••••••••••••"
+          class="pw-input w-full bg-black border border-white/10 p-4 rounded-xl text-white focus:border-amber-500 outline-none transition-all text-center text-lg"
+          onkeydown="if(event.key==='Enter') checkPassword()">
+        <button onclick="togglePwVisibility()" class="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors">
+          <svg id="pw-eye" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <p id="pw-error" class="text-red-400 text-xs text-center hidden">Incorrect password. Please try again.</p>
+      <div class="flex gap-3 pt-2">
+        <button onclick="closePwModal()" class="flex-1 px-4 py-3 rounded-xl border border-white/10 text-sm font-semibold hover:bg-white/5 transition-colors">Cancel</button>
+        <button onclick="checkPassword()" class="flex-1 px-4 py-3 rounded-xl bg-amber-600 text-white text-sm font-bold uppercase tracking-widest hover:bg-amber-500 transition-colors">Unlock</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- OWNER VIEW OVERLAY -->
+<div id="owner-panel" class="fixed inset-0 z-[150] bg-[#050505] flex-col h-screen overflow-hidden">
+  <!-- Owner Header -->
+  <header class="h-20 bg-[#0a0a0c] border-b border-amber-500/20 flex items-center justify-between px-6 shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded bg-amber-600 flex items-center justify-center text-black font-bold accent-font">CB</div>
+      <div>
+        <span class="font-bold tracking-wider accent-font text-amber-400 text-lg">OWNER DASHBOARD</span>
+        <p class="text-zinc-600 text-xs">Full Access Mode</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="text-right hidden sm:block">
+        <p class="text-sm text-amber-400 font-medium">Randy Rosero</p>
+        <p class="text-xs text-zinc-500">Owner</p>
+      </div>
+      <div class="w-10 h-10 rounded-full bg-amber-600 flex items-center justify-center font-bold text-black accent-font">RR</div>
+      <button onclick="closeOwnerPanel()" class="ml-2 px-4 py-2 rounded-lg border border-red-500/30 text-red-400 text-xs font-bold uppercase hover:bg-red-500/10 transition-colors flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Exit Owner View
+      </button>
+    </div>
+  </header>
+
+  <!-- Owner Content -->
+  <div class="flex-1 overflow-y-auto p-6 md:p-8 space-y-8">
+
+    <!-- Owner Stats -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
+        <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Total Revenue</p>
+        <h3 class="text-3xl text-amber-400 accent-font">₱48,250</h3>
+        <p class="text-green-500 text-xs mt-1">↑ 12% this month</p>
+      </div>
+      <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
+        <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Total Bookings</p>
+        <h3 class="text-3xl text-white accent-font">127</h3>
+        <p class="text-zinc-500 text-xs mt-1">Since Jan 2026</p>
+      </div>
+      <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
+        <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Active Staff</p>
+        <h3 class="text-3xl text-white accent-font">4</h3>
+        <p class="text-zinc-500 text-xs mt-1">On duty today</p>
+      </div>
+      <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
+        <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Avg. Rating</p>
+        <h3 class="text-3xl text-amber-400 accent-font">4.8<span class="text-base text-zinc-500">/5</span></h3>
+        <p class="text-zinc-500 text-xs mt-1">From 89 reviews</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- Full Staff Logs -->
+      <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden">
+        <div class="p-5 border-b border-white/5 flex justify-between items-center">
+          <h3 class="text-base accent-font text-white">Staff Time Logs — Full History</h3>
+          <span class="text-xs bg-amber-500/10 text-amber-400 px-3 py-1 rounded-full border border-amber-500/20 font-medium">Live</span>
+        </div>
+        <div class="divide-y divide-white/5 max-h-[400px] overflow-y-auto" id="owner-staff-logs"></div>
+      </div>
+
+      <!-- Revenue Breakdown -->
+      <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden">
+        <div class="p-5 border-b border-white/5">
+          <h3 class="text-base accent-font text-white">Revenue Breakdown</h3>
+        </div>
+        <div class="p-5 space-y-4" id="owner-revenue"></div>
+      </div>
+    </div>
+
+    <!-- Full Booking History -->
+    <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden">
+      <div class="p-5 border-b border-white/5">
+        <h3 class="text-base accent-font text-white">Complete Booking History</h3>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm whitespace-nowrap">
+          <thead class="bg-[#050505] text-zinc-500 text-xs uppercase tracking-widest">
+            <tr>
+              <th class="px-5 py-3 font-medium">Guest</th>
+              <th class="px-5 py-3 font-medium">Date & Time</th>
+              <th class="px-5 py-3 font-medium">Pax</th>
+              <th class="px-5 py-3 font-medium">Amount</th>
+              <th class="px-5 py-3 font-medium">Status</th>
+              <th class="px-5 py-3 font-medium">Contact</th>
+            </tr>
+          </thead>
+          <tbody id="owner-bookings" class="divide-y divide-white/5 text-zinc-300"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Customer Feedback (Full) -->
+    <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden">
+      <div class="p-5 border-b border-white/5">
+        <h3 class="text-base accent-font text-white">All Customer Feedback</h3>
+      </div>
+      <div class="divide-y divide-white/5" id="owner-feedback"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- STAFF VIEW -->
+<aside class="w-64 bg-[#050505] border-r border-white/10 flex flex-col shrink-0 transition-transform duration-300 z-50 absolute md:relative h-full transform -translate-x-full md:translate-x-0" id="sidebar">
+  <div class="h-20 flex items-center px-6 border-b border-white/10 justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded bg-amber-600 flex items-center justify-center text-black font-bold accent-font">CB</div>
+      <span class="font-bold tracking-wider accent-font text-lg">ADMIN</span>
+    </div>
+    <button class="md:hidden text-zinc-400 hover:text-white" onclick="toggleSidebar()">
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <nav class="flex-1 overflow-y-auto py-6 flex flex-col gap-1">
+    <button onclick="switchTab('dashboard')" class="nav-link active flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="dashboard">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+      Dashboard
+    </button>
+    <button onclick="switchTab('slots')" class="nav-link flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="slots">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      Slot Manager
+    </button>
+    <button onclick="switchTab('menu-manager')" class="nav-link flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="menu-manager">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h5l2 4h8a2 2 0 0 1 2 2v2"/><polyline points="19 15 22 18 19 21"/><line x1="22" y1="18" x2="12" y2="18"/></svg>
+      Menu Manager
+    </button>
+    <button onclick="switchTab('staff-activity')" class="nav-link flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="staff-activity">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Staff Logs
+    </button>
+    <!-- NEW: Time In Section -->
+    <button onclick="switchTab('timein')" class="nav-link flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="timein">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M5 12H3"/></svg>
+      Time In
+    </button>
+    <button onclick="switchTab('feedback')" class="nav-link flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="feedback">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      Feedback
+    </button>
+    <button onclick="switchTab('reports')" class="nav-link flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="reports">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+      Reports
+    </button>
+
+  </nav>
+  <div class="p-6 border-t border-white/10 flex flex-col gap-3">
+    <button onclick="adminLogout()" class="flex items-center gap-3 text-sm font-medium text-red-500 hover:text-red-400 transition-colors w-full text-left">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      Logout
+    </button>
+    <button onclick="window.location.href='index.html'" class="flex items-center gap-3 text-sm font-medium text-zinc-500 hover:text-zinc-300 transition-colors w-full text-left">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      Back to main website
+    </button>
+  </div>
+</aside>
+
+<!-- Main Content -->
+<main class="flex-1 flex flex-col h-full relative overflow-hidden">
+  <div id="sidebar-overlay" class="fixed inset-0 bg-black/80 z-40 hidden md:hidden" onclick="toggleSidebar()"></div>
+
+  <header class="h-20 bg-[#0a0a0c] border-b border-white/10 flex items-center justify-between px-6 shrink-0">
+    <div class="flex items-center gap-4">
+      <button class="md:hidden text-zinc-400 hover:text-white" onclick="toggleSidebar()">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <h2 id="page-title" class="text-xl accent-font tracking-widest text-white hidden sm:block">Dashboard</h2>
+    </div>
+    <div class="flex items-center gap-4">
+      <!-- OWNER VIEW BUTTON -->
+      <button onclick="openPwModal()" class="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-400 text-xs font-bold uppercase tracking-wider hover:bg-amber-500/20 transition-all hover:border-amber-500/50 group">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="group-hover:rotate-12 transition-transform"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Owner View
+      </button>
+      <div class="relative cursor-pointer hover:bg-white/5 p-2 rounded-full transition-colors group">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-zinc-400 group-hover:text-amber-500"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="absolute top-1 right-2 w-2 h-2 bg-amber-500 rounded-full animate-ping"></span>
+        <span class="absolute top-1 right-2 w-2 h-2 bg-amber-500 rounded-full"></span>
+      </div>
+      <div class="flex items-center gap-3 border-l border-white/10 pl-4">
+        <div class="text-right hidden sm:block">
+          <p class="text-sm text-white font-medium">Head Chef</p>
+          <p class="text-xs text-zinc-500">Super Admin</p>
+        </div>
+        <img src="https://ui-avatars.com/api/?name=Admin&background=ea580c&color=fff" alt="Admin" class="w-10 h-10 rounded-full border border-white/20">
+      </div>
+    </div>
+  </header>
+
+  <div id="scroll-area" class="flex-1 overflow-y-auto p-4 md:p-8">
+
+    <!-- DASHBOARD TAB -->
+    <div id="dashboard" class="tab-content active space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+        <div class="bg-[#111113] p-6 rounded-xl border border-white/5 shadow-lg relative overflow-hidden group">
+          <div class="absolute -right-6 -top-6 w-24 h-24 bg-amber-500/10 rounded-full blur-2xl group-hover:bg-amber-500/20 transition-all"></div>
+          <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Total Slots</p>
+          <h3 class="text-4xl text-white accent-font" id="stat-slots">0</h3>
+          <p class="text-zinc-500 text-xs mt-2">Available inventory</p>
+        </div>
+        <div class="bg-[#111113] p-6 rounded-xl border border-white/5 shadow-lg relative overflow-hidden group">
+          <div class="absolute -right-6 -top-6 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl group-hover:bg-blue-500/20 transition-all"></div>
+          <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Booked Slots</p>
+          <h3 class="text-4xl text-white accent-font" id="stat-booked">0</h3>
+          <p class="text-green-500 text-xs mt-2">Claimed by users</p>
+        </div>
+        <div class="bg-[#111113] p-6 rounded-xl border border-white/5 shadow-lg relative overflow-hidden group">
+          <div class="absolute -right-6 -top-6 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-all"></div>
+          <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Open Slots</p>
+          <h3 class="text-4xl text-white accent-font" id="stat-open">0</h3>
+          <p class="text-emerald-500 text-xs mt-2">Ready for booking</p>
+        </div>
+        <div class="bg-[#111113] p-6 rounded-xl border border-white/5 shadow-lg relative overflow-hidden group">
+          <div class="absolute -right-6 -top-6 w-24 h-24 bg-purple-500/10 rounded-full blur-2xl group-hover:bg-purple-500/20 transition-all"></div>
+          <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">New Feedback</p>
+          <h3 class="text-4xl text-white accent-font" id="stat-feedback-count">2</h3>
+          <p class="text-zinc-400 text-xs mt-2">Review now</p>
+        </div>
+      </div>
+      <!-- CHARTS ROW -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-[#111113] border border-white/5 rounded-xl shadow-lg p-6">
+          <h3 class="text-sm font-bold tracking-widest uppercase text-zinc-500 mb-4">Reservations (Last 7 Days)</h3>
+          <div style="position:relative;height:220px;">
+            <canvas id="chart-reservations"></canvas>
+          </div>
+        </div>
+        <div class="bg-[#111113] border border-white/5 rounded-xl shadow-lg p-6">
+          <h3 class="text-sm font-bold tracking-widest uppercase text-zinc-500 mb-4">Menu by Category</h3>
+          <div style="position:relative;height:220px;">
+            <canvas id="chart-menu"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-[#111113] border border-white/5 rounded-xl shadow-lg p-6">
+        <h3 class="text-lg accent-font text-white mb-6">Recent Bookings</h3>
+        <div class="space-y-4" id="activity-feed"></div>
+      </div>
+    </div>
+
+    <!-- SLOT MANAGER TAB -->
+    <div id="slots" class="tab-content">
+      <div class="bg-[#111113] border border-white/5 rounded-xl shadow-lg overflow-hidden">
+        <div class="p-6 border-b border-white/5 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+          <h3 class="text-lg accent-font text-white">Availability Management</h3>
+          <div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+            <div class="flex gap-2">
+              <input type="date" id="slot-filter-date" class="bg-black border border-white/10 text-sm text-zinc-300 px-3 py-2 rounded focus:outline-none focus:border-amber-500 w-full sm:w-auto" style="color-scheme:dark;">
+              <button onclick="applySlotFilter()" class="bg-amber-600/10 text-amber-500 border border-amber-500/20 px-4 py-2 text-xs font-bold uppercase rounded hover:bg-amber-600/20 transition-colors">Filter</button>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="openModal('add-slot-modal')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-widest px-6 py-2.5 rounded transition-colors shadow-lg shadow-amber-600/20 flex items-center justify-center gap-2 whitespace-nowrap">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Create Slot
+              </button>
+              <button onclick="openModal('bulk-slot-modal')" class="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold uppercase tracking-widest px-4 py-2.5 rounded transition-colors border border-white/10 flex items-center justify-center gap-2 whitespace-nowrap">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                Bulk Create
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm whitespace-nowrap">
+            <thead class="bg-[#050505] text-zinc-500 text-xs uppercase tracking-widest">
+              <tr>
+                <th class="px-6 py-4 font-medium">Slot ID</th>
+                <th class="px-6 py-4 font-medium">Date & Time</th>
+                <th class="px-6 py-4 font-medium text-center">Capacity</th>
+                <th class="px-6 py-4 font-medium text-center">Booked</th>
+                <th class="px-6 py-4 font-medium">Status</th>
+                <th class="px-6 py-4 font-medium">Guest Details</th>
+                <th class="px-6 py-4 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="slot-table-body" class="divide-y divide-white/5 text-zinc-300"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MENU MANAGER TAB -->
+    <div id="menu-manager" class="tab-content">
+      <div class="mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+        <div class="flex gap-2 bg-[#111113] p-1 rounded-lg border border-white/5 overflow-x-auto max-w-full">
+          <button onclick="filterMenu('all')" class="menu-filter active px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md bg-white/5 text-white">All Items</button>
+          <button onclick="filterMenu('chicken')" class="menu-filter px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md text-zinc-500 hover:text-white">🍗 Chicken</button>
+          <button onclick="filterMenu('pork')" class="menu-filter px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md text-zinc-500 hover:text-white">🥩 Pork</button>
+          <button onclick="filterMenu('lechon')" class="menu-filter px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md text-zinc-500 hover:text-white">🐷 Lechon</button>
+          <button onclick="filterMenu('bulaklak')" class="menu-filter px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md text-zinc-500 hover:text-white">🍖 Bulaklak</button>
+          <button onclick="filterMenu('pasta')" class="menu-filter px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md text-zinc-500 hover:text-white">🍝 Pasta</button>
+          <button onclick="filterMenu('drinks')" class="menu-filter px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md text-zinc-500 hover:text-white">🥤 Drinks</button>
+          <button onclick="filterMenu('sides')" class="menu-filter px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-md text-zinc-500 hover:text-white">🥗 Sides</button>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="openModal('add-item-modal')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-widest px-6 py-3 rounded transition-colors shadow-lg shadow-amber-600/20 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            New Dish
+          </button>
+          <button onclick="seedMenuItems()" class="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold uppercase tracking-widest px-4 py-3 rounded transition-colors border border-white/10 flex items-center gap-2" title="Reset menu to 40 default items">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9m-9 9a9 9 0 0 1 9-9"/></svg>
+            Seed Menu
+          </button>
+        </div>
+      </div>
+      <div id="menu-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </div>
+
+    <!-- STAFF ACTIVITY TAB -->
+    <div id="staff-activity" class="tab-content">
+      <div class="bg-[#111113] border border-white/5 rounded-xl shadow-lg overflow-hidden">
+        <div class="p-6 border-b border-white/5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <h3 class="text-lg accent-font text-white">Staff Time In & Activity</h3>
+          <button onclick="openModal('add-activity-modal')" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-widest px-6 py-3 rounded transition-colors shadow-lg shadow-amber-600/20 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            Log Activity
+          </button>
+        </div>
+        <div id="activity-logs-list" class="divide-y divide-white/5"></div>
+      </div>
+    </div>
+
+    <!-- TIME IN TAB (NEW) -->
+    <div id="timein" class="tab-content">
+      <div class="max-w-lg mx-auto space-y-6">
+        <div class="bg-[#111113] border border-white/5 rounded-xl shadow-lg p-6">
+          <div class="flex items-center gap-3 mb-6">
+            <div class="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <div>
+              <h3 class="text-lg accent-font text-white">Clock In</h3>
+              <p class="text-zinc-500 text-xs">Location and time are recorded automatically and cannot be modified.</p>
+            </div>
+          </div>
+
+          <!-- Staff selector -->
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Staff Member</label>
+              <select id="timein-staff" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
+                <option value="Chef Buster">Chef Buster</option>
+                <option value="Sous Chef John">Sous Chef John</option>
+                <option value="Manager Maria">Manager Maria</option>
+                <option value="Server Alex">Server Alex</option>
+              </select>
+            </div>
+
+            <!-- Locked: auto-time display -->
+            <div>
+              <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                Timestamp (System — Cannot Edit)
+              </label>
+              <div id="timein-clock-display" class="w-full bg-black/60 border border-red-500/20 p-3 rounded-lg text-red-300 font-mono text-sm select-none cursor-not-allowed flex items-center gap-2">
+                <span id="live-clock">--:-- --</span>
+                <span class="text-zinc-600">|</span>
+                <span id="live-date" class="text-zinc-500 text-xs"></span>
+              </div>
+            </div>
+
+            <!-- Locked: auto-location display -->
+            <div>
+              <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                GPS Location — Must Be Within 100m of Store
+              </label>
+              <div id="timein-location-display" class="w-full bg-black/60 border border-red-500/20 p-3 rounded-lg text-red-300 font-mono text-xs select-none cursor-not-allowed min-h-[44px] flex items-center">
+                <span id="gps-status" class="text-zinc-500 italic">Press Clock In to capture location...</span>
+              </div>
+            </div>
+
+            <button onclick="doTimeIn()" id="timein-btn" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold uppercase tracking-widest py-4 rounded-xl transition-colors shadow-lg shadow-amber-900/20 flex items-center justify-center gap-2 text-sm">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              Clock In Now
+            </button>
+          </div>
+        </div>
+
+        <!-- Today's Time In Records -->
+        <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden">
+          <div class="p-5 border-b border-white/5">
+            <h3 class="text-base accent-font text-white">Today's Clocked-In Records</h3>
+            <p class="text-zinc-600 text-xs mt-1">These entries are locked and cannot be edited or deleted by staff.</p>
+          </div>
+          <div id="timein-records" class="divide-y divide-white/5"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FEEDBACK TAB -->
+    <div id="feedback" class="tab-content">
+      <div class="bg-[#111113] border border-white/5 rounded-xl shadow-lg overflow-hidden">
+        <div class="p-6 border-b border-white/5">
+          <h3 class="text-lg accent-font text-white">Customer Insights</h3>
+        </div>
+        <div id="feedback-list" class="divide-y divide-white/5"></div>
+      </div>
+    </div>
+
+    <!-- REPORTS TAB -->
+    <div id="reports" class="tab-content">
+      <!-- Controls bar -->
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
+        <div class="flex items-center gap-3">
+          <label class="text-xs font-bold uppercase text-zinc-500 tracking-widest whitespace-nowrap">Select Month</label>
+          <input type="month" id="report-month-picker"
+            class="bg-black border border-white/10 text-sm text-zinc-200 px-3 py-2 rounded-lg focus:outline-none focus:border-amber-500 transition-colors"
+            style="color-scheme:dark;"
+            onchange="renderReport()">
+        </div>
+        <button onclick="window.print()"
+          class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-widest px-6 py-3 rounded-lg transition-colors shadow-lg shadow-amber-900/20 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          Print Report
+        </button>
+      </div>
+      <!-- Printable area -->
+      <div id="report-print-area">
+        <p class="text-zinc-500 italic text-sm text-center py-12">Loading report…</p>
+      </div>
+    </div>
+
+
+<!-- MODAL: ADD SLOT -->
+<div id="add-slot-modal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 hidden">
+  <div class="absolute inset-0 bg-black/90 backdrop-blur-sm" onclick="closeModal('add-slot-modal')"></div>
+  <div class="bg-[#111113] border border-white/10 p-8 rounded-2xl w-full max-w-md relative modal-enter shadow-2xl">
+    <h3 class="text-2xl font-bold mb-6 accent-font tracking-wider">Create Availability</h3>
+    <form onsubmit="handleAddSlot(event)" class="space-y-6">
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">1. Select Date</label>
+          <input type="date" id="new-slot-date" required name="date" class="w-full bg-black border border-white/10 p-4 rounded-xl text-white focus:border-amber-500 outline-none transition-all">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">2. Select Time</label>
+          <div class="grid grid-cols-3 gap-2 mb-3">
+            <button type="button" onclick="quickTime('11:00')" class="time-chip py-2 text-xs border border-white/10 rounded-lg text-zinc-400 hover:border-amber-500/50 transition-all uppercase font-medium">11:00 AM</button>
+            <button type="button" onclick="quickTime('13:00')" class="time-chip py-2 text-xs border border-white/10 rounded-lg text-zinc-400 hover:border-amber-500/50 transition-all uppercase font-medium">01:00 PM</button>
+            <button type="button" onclick="quickTime('18:00')" class="time-chip py-2 text-xs border border-white/10 rounded-lg text-zinc-400 hover:border-amber-500/50 transition-all uppercase font-medium">06:00 PM</button>
+            <button type="button" onclick="quickTime('19:30')" class="time-chip py-2 text-xs border border-white/10 rounded-lg text-zinc-400 hover:border-amber-500/50 transition-all uppercase font-medium">07:30 PM</button>
+            <button type="button" onclick="quickTime('21:00')" class="time-chip py-2 text-xs border border-white/10 rounded-lg text-zinc-400 hover:border-amber-500/50 transition-all uppercase font-medium">09:00 PM</button>
+            <button type="button" onclick="document.getElementById('new-slot-time').focus()" class="py-2 text-xs border border-white/5 bg-white/5 rounded-lg text-zinc-500 italic uppercase">Custom</button>
+          </div>
+          <input type="time" id="new-slot-time" required name="time" class="w-full bg-black border border-white/10 p-4 rounded-xl text-white focus:border-amber-500 outline-none transition-all">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">3. Maximum Capacity (Pax)</label>
+          <p class="text-zinc-600 text-xs mb-2">Set the maximum number of guests allowed for this slot. Users will choose their party size when booking.</p>
+          <div class="flex items-center gap-4 bg-black border border-white/10 p-1 rounded-xl">
+            <button type="button" onclick="adjustPax(-1)" class="w-12 h-12 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+            <input type="number" id="new-slot-pax" required name="pax" value="4" min="1" max="15" class="flex-1 bg-transparent text-center text-xl font-bold text-white outline-none">
+            <button type="button" onclick="adjustPax(1)" class="w-12 h-12 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="pt-2 flex gap-3">
+        <button type="button" onclick="closeModal('add-slot-modal')" class="flex-1 px-4 py-4 rounded-xl border border-white/10 text-sm font-semibold hover:bg-white/5 transition-colors">Cancel</button>
+        <button type="submit" class="flex-1 px-4 py-4 rounded-xl bg-amber-600 text-white text-sm font-bold uppercase tracking-widest hover:bg-amber-500 transition-colors shadow-lg shadow-amber-900/20">Publish Slot</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<!-- MODAL: BULK CREATE SLOTS -->
+<div id="bulk-slot-modal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 hidden">
+  <div class="absolute inset-0 bg-black/90 backdrop-blur-sm" onclick="closeModal('bulk-slot-modal')"></div>
+  <div class="bg-[#111113] border border-white/10 p-8 rounded-2xl w-full max-w-lg relative modal-enter shadow-2xl max-h-[90vh] overflow-y-auto">
+    <h3 class="text-2xl font-bold mb-2 accent-font tracking-wider">Bulk Create Slots</h3>
+    <p class="text-zinc-500 text-xs mb-6">Create multiple time slots for a date range automatically.</p>
+    <form onsubmit="handleBulkAddSlots(event)" class="space-y-5">
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Start Date</label>
+          <input type="date" id="bulk-start-date" required name="startDate" class="w-full bg-black border border-white/10 p-4 rounded-xl text-white focus:border-amber-500 outline-none transition-all">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">End Date</label>
+          <input type="date" id="bulk-end-date" required name="endDate" class="w-full bg-black border border-white/10 p-4 rounded-xl text-white focus:border-amber-500 outline-none transition-all">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Time Slots Per Day</label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-center gap-2 bg-black border border-white/10 p-3 rounded-lg cursor-pointer hover:border-amber-500/50 transition-colors">
+            <input type="checkbox" name="times" value="11:00" class="accent-amber-500">
+            <span class="text-sm text-zinc-300">11:00 AM</span>
+          </label>
+          <label class="flex items-center gap-2 bg-black border border-white/10 p-3 rounded-lg cursor-pointer hover:border-amber-500/50 transition-colors">
+            <input type="checkbox" name="times" value="13:00" class="accent-amber-500">
+            <span class="text-sm text-zinc-300">01:00 PM</span>
+          </label>
+          <label class="flex items-center gap-2 bg-black border border-white/10 p-3 rounded-lg cursor-pointer hover:border-amber-500/50 transition-colors">
+            <input type="checkbox" name="times" value="18:00" class="accent-amber-500" checked>
+            <span class="text-sm text-zinc-300">06:00 PM</span>
+          </label>
+          <label class="flex items-center gap-2 bg-black border border-white/10 p-3 rounded-lg cursor-pointer hover:border-amber-500/50 transition-colors">
+            <input type="checkbox" name="times" value="19:30" class="accent-amber-500" checked>
+            <span class="text-sm text-zinc-300">07:30 PM</span>
+          </label>
+          <label class="flex items-center gap-2 bg-black border border-white/10 p-3 rounded-lg cursor-pointer hover:border-amber-500/50 transition-colors">
+            <input type="checkbox" name="times" value="21:00" class="accent-amber-500">
+            <span class="text-sm text-zinc-300">09:00 PM</span>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Maximum Capacity Per Slot (Max 15)</label>
+        <div class="flex items-center gap-4 bg-black border border-white/10 p-1 rounded-xl">
+          <button type="button" onclick="adjustBulkPax(-1)" class="w-12 h-12 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+          <input type="number" id="bulk-slot-pax" required name="pax" value="4" min="1" max="15" readonly class="flex-1 bg-transparent text-center text-xl font-bold text-white outline-none">
+          <button type="button" onclick="adjustBulkPax(1)" class="w-12 h-12 flex items-center justify-center text-zinc-400 hover:text-white transition-colors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+        </div>
+      </div>
+
+      <div class="bg-amber-500/5 border border-amber-500/20 rounded-lg p-4">
+        <p class="text-amber-400 text-xs font-medium flex items-center gap-2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          Preview: <span id="bulk-preview" class="text-white">Select dates and times to see preview</span>
+        </p>
+      </div>
+
+      <div class="pt-2 flex gap-3">
+        <button type="button" onclick="closeModal('bulk-slot-modal')" class="flex-1 px-4 py-4 rounded-xl border border-white/10 text-sm font-semibold hover:bg-white/5 transition-colors">Cancel</button>
+        <button type="submit" id="bulk-submit-btn" class="flex-1 px-4 py-4 rounded-xl bg-amber-600 text-white text-sm font-bold uppercase tracking-widest hover:bg-amber-500 transition-colors shadow-lg shadow-amber-900/20">Create All Slots</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: ADD MENU ITEM -->
+<div id="add-item-modal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 hidden">
+  <div class="absolute inset-0 bg-black/90 backdrop-blur-sm" onclick="closeModal('add-item-modal')"></div>
+  <div class="bg-[#111113] border border-white/10 p-8 rounded-2xl w-full max-w-md relative modal-enter shadow-2xl">
+    <h3 class="text-2xl font-bold mb-6 accent-font tracking-wider">New Menu Item</h3>
+    <form onsubmit="handleAddItem(event)" class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Name</label>
+        <input type="text" required name="name" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Price (₱)</label>
+          <input type="number" required name="price" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Category</label>
+          <select name="category" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
+            <option value="chicken">🍗 Chicken</option>
+            <option value="pork">🥩 Pork</option>
+            <option value="lechon">🐷 Lechon</option>
+            <option value="bulaklak">🍖 Bulaklak</option>
+            <option value="pasta">🍝 Pasta</option>
+            <option value="drinks">🥤 Drinks</option>
+            <option value="sides">🥗 Sides</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Description</label>
+        <textarea name="desc" rows="3" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors resize-none"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Initial Status</label>
+        <select name="status" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
+          <option value="available">Available</option>
+          <option value="new">New (Brand New)</option>
+          <option value="unavailable">Unavailable</option>
+        </select>
+      </div>
+      <div class="pt-4 flex gap-3">
+        <button type="button" onclick="closeModal('add-item-modal')" class="flex-1 px-4 py-3 rounded-xl border border-white/10 text-sm font-semibold hover:bg-white/5 transition-colors">Cancel</button>
+        <button type="submit" class="flex-1 px-4 py-3 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-500">Save Item</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: ADD ACTIVITY -->
+<div id="add-activity-modal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 hidden">
+  <div class="absolute inset-0 bg-black/90 backdrop-blur-sm" onclick="closeModal('add-activity-modal')"></div>
+  <div class="bg-[#111113] border border-white/10 p-8 rounded-2xl w-full max-w-md relative modal-enter shadow-2xl">
+    <h3 class="text-2xl font-bold mb-2 accent-font tracking-wider">Log Time & Activity</h3>
+    <p class="text-zinc-500 text-xs mb-6">Time is automatically recorded by the system.</p>
+    <form onsubmit="handleAddActivity(event)" class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Staff Member</label>
+        <select required name="staff" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
+          <option value="Chef Buster">Chef Buster</option>
+          <option value="Sous Chef John">Sous Chef John</option>
+          <option value="Manager Maria">Manager Maria</option>
+          <option value="Server Alex">Server Alex</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Location</label>
+        <div class="flex gap-2">
+          <input type="text" id="activity-location" required name="location" placeholder="Address or Coordinates" class="flex-1 bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors text-sm">
+          <button type="button" onclick="fetchGPS()" class="px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-zinc-400 hover:text-blue-400 hover:border-blue-500/50 transition-colors flex items-center justify-center" title="Get GPS">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Activity Description</label>
+        <textarea required name="desc" rows="3" placeholder="e.g. Clocked in for morning shift, prep started." class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors resize-none"></textarea>
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Attach Photo Proof</label>
+        <input type="file" id="activity-photo" accept="image/*" class="hidden" onchange="previewActivityPhoto(event)">
+        <label for="activity-photo" class="w-full bg-black border border-white/10 border-dashed p-4 rounded-lg flex flex-col items-center justify-center text-zinc-500 cursor-pointer hover:border-amber-500 hover:text-amber-500 transition-colors">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mb-2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <span class="text-xs font-medium">Click to upload photo</span>
+        </label>
+        <div id="photo-preview-container" class="mt-3 hidden relative rounded-lg overflow-hidden border border-white/10">
+          <img id="photo-preview-img" src="" alt="Preview" class="w-full h-40 object-cover">
+          <button type="button" onclick="clearActivityPhoto()" class="absolute top-2 right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center shadow"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+      </div>
+      <div class="pt-4 flex gap-3">
+        <button type="button" onclick="closeModal('add-activity-modal')" class="flex-1 px-4 py-3 rounded-xl border border-white/10 text-sm font-semibold hover:bg-white/5 transition-colors">Cancel</button>
+        <button type="submit" class="flex-1 px-4 py-3 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-500">Submit Log</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script type="module" src="admin.js"></script>
+</body>
+</html>
