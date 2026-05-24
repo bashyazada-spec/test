@@ -226,10 +226,10 @@
       </div>
       <div class="flex items-center gap-3 border-l border-white/10 pl-4">
         <div class="text-right hidden sm:block">
-          <p class="text-sm text-white font-medium">Head Chef</p>
-          <p class="text-xs text-zinc-500">Super Admin</p>
+          <p id="admin-header-name" class="text-sm text-white font-medium">Head Chef</p>
+          <p id="admin-header-role" class="text-xs text-zinc-500">Super Admin</p>
         </div>
-        <img src="https://ui-avatars.com/api/?name=Admin&background=ea580c&color=fff" alt="Admin" class="w-10 h-10 rounded-full border border-white/20">
+        <img id="admin-header-avatar" src="https://ui-avatars.com/api/?name=Admin&background=ea580c&color=fff" alt="Admin" class="w-10 h-10 rounded-full border border-white/20">
       </div>
     </div>
   </header>
@@ -386,12 +386,7 @@
           <div class="space-y-4">
             <div>
               <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Staff Member</label>
-              <select id="timein-staff" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
-                <option value="Chef Buster">Chef Buster</option>
-                <option value="Sous Chef John">Sous Chef John</option>
-                <option value="Manager Maria">Manager Maria</option>
-                <option value="Server Alex">Server Alex</option>
-              </select>
+              <input type="text" id="timein-staff" readonly class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-zinc-400 outline-none cursor-not-allowed" value="Loading...">
             </div>
 
             <!-- Locked: auto-time display -->
@@ -637,12 +632,7 @@
     <form onsubmit="handleAddActivity(event)" class="space-y-4">
       <div>
         <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Staff Member</label>
-        <select required name="staff" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
-          <option value="Chef Buster">Chef Buster</option>
-          <option value="Sous Chef John">Sous Chef John</option>
-          <option value="Manager Maria">Manager Maria</option>
-          <option value="Server Alex">Server Alex</option>
-        </select>
+        <input type="text" id="activity-staff" readonly name="staff" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-zinc-400 outline-none cursor-not-allowed" value="Loading...">
       </div>
       <div>
         <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Location</label>
