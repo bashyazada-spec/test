@@ -44,7 +44,7 @@
 </div>
 
 <!-- OWNER VIEW OVERLAY -->
-<div id="owner-panel" class="fixed inset-0 z-[150] bg-[#050505] flex-col h-screen overflow-hidden">
+<div id="owner-panel" class="fixed inset-0 z-[150] bg-[#050505] flex-col h-screen overflow-hidden" style="display: none;">
   <!-- Owner Header -->
   <header class="h-20 bg-[#0a0a0c] border-b border-amber-500/20 flex items-center justify-between px-6 shrink-0">
     <div class="flex items-center gap-3">
@@ -66,51 +66,66 @@
       </button>
     </div>
   </header>
+  <!-- Owner Tab Navigation -->
+  <div class="flex gap-4 border-b border-white/10 px-6 py-2 bg-[#0c0c0e] shrink-0">
+    <button onclick="switchOwnerTab('overview')" id="owner-tab-overview" class="owner-tab-btn border-b-2 border-amber-500 text-amber-500 px-4 py-2 text-sm font-bold uppercase tracking-wider transition-all">Overview</button>
+    <button onclick="switchOwnerTab('reports')" id="owner-tab-reports" class="owner-tab-btn border-b-2 border-transparent text-zinc-400 hover:text-white px-4 py-2 text-sm font-bold uppercase tracking-wider transition-all">Monthly Reports</button>
+  </div>
 
-  <!-- Owner Content -->
-  <div class="flex-1 overflow-y-auto p-6 md:p-8 space-y-8">
-
+  <!-- Owner Overview Content -->
+  <div id="owner-overview-content" class="flex-1 overflow-y-auto p-6 md:p-8 space-y-8">
     <!-- Owner Stats -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
         <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Total Revenue</p>
-        <h3 class="text-3xl text-amber-400 accent-font">₱48,250</h3>
-        <p class="text-green-500 text-xs mt-1">↑ 12% this month</p>
+        <h3 id="owner-stat-revenue" class="text-3xl text-amber-400 accent-font">₱0</h3>
+        <p id="owner-stat-revenue-sub" class="text-zinc-500 text-xs mt-1">From real bookings</p>
       </div>
       <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
         <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Total Bookings</p>
-        <h3 class="text-3xl text-white accent-font">127</h3>
-        <p class="text-zinc-500 text-xs mt-1">Since Jan 2026</p>
+        <h3 id="owner-stat-bookings" class="text-3xl text-white accent-font">0</h3>
+        <p id="owner-stat-bookings-sub" class="text-zinc-500 text-xs mt-1">All time reservations</p>
       </div>
       <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
         <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Active Staff</p>
-        <h3 class="text-3xl text-white accent-font">4</h3>
-        <p class="text-zinc-500 text-xs mt-1">On duty today</p>
+        <h3 id="owner-stat-staff" class="text-3xl text-white accent-font">0</h3>
+        <p id="owner-stat-staff-sub" class="text-zinc-500 text-xs mt-1">Staff clock-ins today</p>
       </div>
       <div class="owner-stat bg-[#111113] p-5 rounded-xl border border-white/5">
         <p class="text-zinc-500 text-xs font-bold tracking-widest uppercase mb-2">Avg. Rating</p>
-        <h3 class="text-3xl text-amber-400 accent-font">4.8<span class="text-base text-zinc-500">/5</span></h3>
-        <p class="text-zinc-500 text-xs mt-1">From 89 reviews</p>
+        <h3 id="owner-stat-rating" class="text-3xl text-amber-400 accent-font">0.0<span class="text-base text-zinc-500">/5</span></h3>
+        <p id="owner-stat-rating-sub" class="text-zinc-500 text-xs mt-1">From customer feedback</p>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
+    <!-- 3-Column Grid for logs and analysis -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Full Staff Logs -->
-      <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden">
-        <div class="p-5 border-b border-white/5 flex justify-between items-center">
-          <h3 class="text-base accent-font text-white">Staff Time Logs — Full History</h3>
-          <span class="text-xs bg-amber-500/10 text-amber-400 px-3 py-1 rounded-full border border-amber-500/20 font-medium">Live</span>
+      <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden flex flex-col h-[400px]">
+        <div class="p-5 border-b border-white/5 flex justify-between items-center shrink-0">
+          <h3 class="text-base accent-font text-white">Staff Logs</h3>
+          <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20 font-bold uppercase">Live</span>
         </div>
-        <div class="divide-y divide-white/5 max-h-[400px] overflow-y-auto" id="owner-staff-logs"></div>
+        <div class="divide-y divide-white/5 overflow-y-auto flex-1" id="owner-staff-logs"></div>
       </div>
 
       <!-- Revenue Breakdown -->
-      <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden">
-        <div class="p-5 border-b border-white/5">
+      <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden flex flex-col h-[400px]">
+        <div class="p-5 border-b border-white/5 shrink-0">
           <h3 class="text-base accent-font text-white">Revenue Breakdown</h3>
         </div>
-        <div class="p-5 space-y-4" id="owner-revenue"></div>
+        <div class="p-5 space-y-4 overflow-y-auto flex-1" id="owner-revenue"></div>
+      </div>
+
+      <!-- Popular Dishes -->
+      <div class="bg-[#111113] border border-white/5 rounded-xl overflow-hidden flex flex-col h-[400px]">
+        <div class="p-5 border-b border-white/5 flex justify-between items-center shrink-0">
+          <h3 class="text-base accent-font text-white">Popular Dishes</h3>
+          <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20 font-bold uppercase">Sales</span>
+        </div>
+        <div class="p-5 divide-y divide-white/5 overflow-y-auto flex-1" id="owner-popular-dishes">
+          <div class="p-8 text-center text-zinc-600 italic">No food items ordered yet.</div>
+        </div>
       </div>
     </div>
 
@@ -129,6 +144,7 @@
               <th class="px-5 py-3 font-medium">Amount</th>
               <th class="px-5 py-3 font-medium">Status</th>
               <th class="px-5 py-3 font-medium">Contact</th>
+              <th class="px-5 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody id="owner-bookings" class="divide-y divide-white/5 text-zinc-300"></tbody>
@@ -143,7 +159,29 @@
       </div>
       <div class="divide-y divide-white/5" id="owner-feedback"></div>
     </div>
+  </div>
 
+  <!-- Owner Reports Content -->
+  <div id="owner-reports-content" class="flex-1 overflow-y-auto p-6 md:p-8 space-y-8 hidden">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[#111113] p-6 rounded-xl border border-white/5 shadow-lg">
+      <div class="flex items-center gap-3">
+        <label class="text-xs font-bold uppercase text-zinc-500 tracking-widest whitespace-nowrap">Select Month</label>
+        <input type="month" id="report-month-picker"
+          class="bg-black border border-white/10 text-sm text-zinc-200 px-3 py-2 rounded-lg focus:outline-none focus:border-amber-500 transition-colors"
+          style="color-scheme:dark;"
+          onchange="renderReport()">
+      </div>
+      <button onclick="printOwnerReport()"
+        class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-widest px-6 py-3 rounded-lg transition-colors shadow-lg shadow-amber-900/20 flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        Print Report
+      </button>
+    </div>
+    <div class="bg-[#111113] border border-white/5 rounded-xl p-8 shadow-lg">
+      <div id="report-print-area">
+        <p class="text-zinc-500 italic text-sm text-center py-12">Select a month to load report</p>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -184,10 +222,6 @@
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       Feedback
     </button>
-    <button onclick="switchTab('reports')" class="nav-link flex items-center gap-3 px-6 py-3 text-sm font-medium text-zinc-400 hover:text-white transition-colors text-left w-full" data-target="reports">
-      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-      Reports
-    </button>
 
   </nav>
   <div class="p-6 border-t border-white/10 flex flex-col gap-3">
@@ -226,10 +260,10 @@
       </div>
       <div class="flex items-center gap-3 border-l border-white/10 pl-4">
         <div class="text-right hidden sm:block">
-          <p class="text-sm text-white font-medium">Head Chef</p>
-          <p class="text-xs text-zinc-500">Super Admin</p>
+          <p id="admin-header-name" class="text-sm text-white font-medium">Head Chef</p>
+          <p id="admin-header-role" class="text-xs text-zinc-500">Super Admin</p>
         </div>
-        <img src="https://ui-avatars.com/api/?name=Admin&background=ea580c&color=fff" alt="Admin" class="w-10 h-10 rounded-full border border-white/20">
+        <img id="admin-header-avatar" src="https://ui-avatars.com/api/?name=Admin&background=ea580c&color=fff" alt="Admin" class="w-10 h-10 rounded-full border border-white/20">
       </div>
     </div>
   </header>
@@ -386,12 +420,7 @@
           <div class="space-y-4">
             <div>
               <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Staff Member</label>
-              <select id="timein-staff" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
-                <option value="Chef Buster">Chef Buster</option>
-                <option value="Sous Chef John">Sous Chef John</option>
-                <option value="Manager Maria">Manager Maria</option>
-                <option value="Server Alex">Server Alex</option>
-              </select>
+              <input type="text" id="timein-staff" readonly class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-zinc-400 outline-none cursor-not-allowed" value="Loading...">
             </div>
 
             <!-- Locked: auto-time display -->
@@ -446,28 +475,7 @@
       </div>
     </div>
 
-    <!-- REPORTS TAB -->
-    <div id="reports" class="tab-content">
-      <!-- Controls bar -->
-      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-        <div class="flex items-center gap-3">
-          <label class="text-xs font-bold uppercase text-zinc-500 tracking-widest whitespace-nowrap">Select Month</label>
-          <input type="month" id="report-month-picker"
-            class="bg-black border border-white/10 text-sm text-zinc-200 px-3 py-2 rounded-lg focus:outline-none focus:border-amber-500 transition-colors"
-            style="color-scheme:dark;"
-            onchange="renderReport()">
-        </div>
-        <button onclick="window.print()"
-          class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-widest px-6 py-3 rounded-lg transition-colors shadow-lg shadow-amber-900/20 flex items-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          Print Report
-        </button>
-      </div>
-      <!-- Printable area -->
-      <div id="report-print-area">
-        <p class="text-zinc-500 italic text-sm text-center py-12">Loading report…</p>
-      </div>
-    </div>
+
 
 
 <!-- MODAL: ADD SLOT -->
@@ -637,12 +645,7 @@
     <form onsubmit="handleAddActivity(event)" class="space-y-4">
       <div>
         <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Staff Member</label>
-        <select required name="staff" class="w-full bg-black border border-white/10 p-3 rounded-lg text-white focus:border-amber-500 outline-none transition-colors">
-          <option value="Chef Buster">Chef Buster</option>
-          <option value="Sous Chef John">Sous Chef John</option>
-          <option value="Manager Maria">Manager Maria</option>
-          <option value="Server Alex">Server Alex</option>
-        </select>
+        <input type="text" id="activity-staff" readonly name="staff" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-zinc-400 outline-none cursor-not-allowed" value="Loading...">
       </div>
       <div>
         <label class="block text-xs font-bold uppercase text-zinc-500 mb-1.5 tracking-wider">Location</label>
@@ -674,6 +677,34 @@
         <button type="submit" class="flex-1 px-4 py-3 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-500">Submit Log</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- EDIT BOOKING MODAL -->
+<div id="edit-booking-modal" class="fixed inset-0 z-[200] flex items-center justify-center p-4 hidden">
+  <div class="absolute inset-0 bg-black/90 backdrop-blur-sm" onclick="closeEditBookingModal()"></div>
+  <div class="bg-[#111113] border border-white/10 p-8 rounded-2xl w-full max-w-lg relative modal-enter shadow-2xl flex flex-col max-h-[85vh]">
+    <h3 class="text-2xl font-bold mb-1 accent-font tracking-wider">Update Booking Order</h3>
+    <p id="edit-booking-guest" class="text-zinc-500 text-xs mb-4">Guest: Loading...</p>
+    
+    <div class="flex-1 overflow-y-auto pr-1 space-y-4 mb-6">
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Total Money Made (₱)</label>
+        <input type="number" id="edit-booking-amount" class="w-full bg-black border border-white/10 p-4 rounded-xl text-white focus:border-amber-500 outline-none transition-all font-mono font-bold text-lg" placeholder="0.00">
+      </div>
+      
+      <div>
+        <label class="block text-xs font-bold uppercase text-zinc-500 mb-2 tracking-wider">Foods Purchased</label>
+        <div id="edit-booking-menu-list" class="space-y-2 border border-white/5 bg-black/40 rounded-xl p-3 max-h-[300px] overflow-y-auto divide-y divide-white/5">
+          <!-- Dynamically filled with menu items and quantity counters -->
+        </div>
+      </div>
+    </div>
+    
+    <div class="flex gap-3 shrink-0">
+      <button onclick="closeEditBookingModal()" class="flex-1 px-4 py-3.5 rounded-xl border border-white/10 text-sm font-semibold hover:bg-white/5 transition-colors font-medium">Cancel</button>
+      <button onclick="saveBookingOrder()" class="flex-1 px-4 py-3.5 rounded-xl bg-amber-600 text-white text-sm font-bold uppercase tracking-widest hover:bg-amber-500 transition-colors shadow-lg shadow-amber-900/20">Save Order</button>
+    </div>
   </div>
 </div>
 

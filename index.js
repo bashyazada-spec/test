@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, collection, doc, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, sendPasswordResetEmail, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, sendPasswordResetEmail, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 // Firebase init promise - resolved when ready
 window._fbReady = new Promise((resolve) => {
@@ -23,7 +23,7 @@ const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 
 // Expose Firebase helpers globally for inline script / other usages
-window._fb = { db, auth, googleProvider, collection, doc, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, query, orderBy, writeBatch, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail };
+window._fb = { db, auth, googleProvider, collection, doc, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, query, orderBy, writeBatch, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile };
 if (window._resolveFb) window._resolveFb(window._fb);
 
 // Listen to auth state changes
@@ -32,7 +32,6 @@ onAuthStateChanged(auth, async (user) => {
         const adminEmails = ['chefbustercuisine@gmail.com'];
         let role = 'customer';
 
-        // Always check Firestore first for the authoritative role
         try {
             const { db, doc, getDoc } = window._fb || {};
             if (db) {
@@ -45,7 +44,6 @@ onAuthStateChanged(auth, async (user) => {
             console.warn('Auth state: Could not read Firestore role:', e);
         }
 
-        // Fallback checks only if Firestore didn't confirm admin
         if (role !== 'admin') {
             if (adminEmails.includes(user.email)) {
                 role = 'admin';
@@ -72,7 +70,7 @@ window.addEventListener('load', async function() {
     if (window.emailjs) {
         window.emailjs.init({ publicKey: 'xG6tOGlGNXpnAacku' });
         window.emailjsInitialized = true;
-        console.log('✅ EmailJS pre-initialized on page load');
+        console.log('EmailJS initialized on page load');
     }
 });
 
@@ -84,6 +82,8 @@ function updateSessionUI() {
     const userName = localStorage.getItem('userName');
     const userPhoto = localStorage.getItem('userPhoto');
     const isAdmin = role === 'admin';
+
+    if (!controls) return;
 
     if (role) {
         const photoHTML = userPhoto
@@ -104,10 +104,12 @@ function updateSessionUI() {
                 <button onclick="logout()" class="text-[10px] text-red-500 hover:text-red-400 transition-colors uppercase tracking-widest font-medium text-left">Logout</button>
             </div>`;
 
-        if (isAdmin) {
-            adminBtn.classList.remove('hidden');
-        } else {
-            adminBtn.classList.add('hidden');
+        if (adminBtn) {
+            if (isAdmin) {
+                adminBtn.classList.remove('hidden');
+            } else {
+                adminBtn.classList.add('hidden');
+            }
         }
     } else {
         controls.innerHTML = `
@@ -115,7 +117,7 @@ function updateSessionUI() {
             <span class="hidden md:inline text-zinc-800 text-[10px]">•</span>
             <button onclick="openAuthModal('register')" class="text-[10px] text-zinc-500 hover:text-amber-500 transition-colors uppercase tracking-widest font-medium text-left">Register</button>
         `;
-        adminBtn.classList.add('hidden');
+        if (adminBtn) adminBtn.classList.add('hidden');
     }
 }
 
@@ -127,14 +129,15 @@ async function signInWithGoogle() {
     }
     const { auth, googleProvider, signInWithPopup, db, doc, getDoc, setDoc } = window._fb;
     const btn = document.getElementById('google-signin-btn');
-    btn.disabled = true;
-    btn.innerHTML = `<svg class="animate-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> Signing in...`;
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<svg class="animate-spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> Signing in...`;
+    }
     try {
         const result = await signInWithPopup(auth, googleProvider);
         const user = result.user;
         const adminEmails = ['chefbustercuisine@gmail.com'];
 
-        // ── CHECK FIRESTORE FOR SAVED ROLE ─────────────────────────────
         let savedRole = null;
         try {
             const userDoc = await getDoc(doc(db, 'users', user.uid));
@@ -149,10 +152,9 @@ async function signInWithGoogle() {
         if (adminEmails.includes(user.email)) {
             role = 'admin';
         } else if (savedRole === 'admin') {
-            role = 'admin';  // Previously promoted via secret key
+            role = 'admin';  
         }
 
-        // Save/update user record in Firestore
         try {
             await setDoc(doc(db, 'users', user.uid), {
                 email: user.email,
@@ -183,8 +185,10 @@ async function signInWithGoogle() {
         showToast("Google sign-in failed. Please try again.");
         console.error(e);
     } finally {
-        btn.disabled = false;
-        btn.innerHTML = `<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg> Continue with Google`;
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg> Continue with Google`;
+        }
     }
 }
 
@@ -217,36 +221,36 @@ function toggleVideoSound() {
     const unmutedIcon = document.getElementById('sound-icon-unmuted');
     const soundText = document.getElementById('sound-text');
 
+    if (!video) return;
     video.muted = !video.muted;
 
     if (video.muted) {
-        mutedIcon.classList.remove('hidden');
-        unmutedIcon.classList.add('hidden');
-        soundText.textContent = "Unmute";
+        if (mutedIcon) mutedIcon.classList.remove('hidden');
+        if (unmutedIcon) unmutedIcon.classList.add('hidden');
+        if (soundText) soundText.textContent = "Unmute";
     } else {
-        mutedIcon.classList.add('hidden');
-        unmutedIcon.classList.remove('hidden');
-        soundText.textContent = "Mute";
+        if (mutedIcon) mutedIcon.classList.add('hidden');
+        if (unmutedIcon) unmutedIcon.classList.remove('hidden');
+        if (soundText) soundText.textContent = "Mute";
     }
 }
 
 // --- Live Menu Fetch Logic ---
 async function fetchLiveMenu() {
     if (!window._fb) {
-        showToast("Loading menu...", "info");
         window._fbReady.then(() => fetchLiveMenu());
         return;
     }
     const { db, collection, query, orderBy, onSnapshot } = window._fb;
     const grid = document.getElementById('menu-grid');
-    grid.innerHTML = `<div class="col-span-2 text-center text-zinc-600 py-10 text-sm italic">Loading menu from kitchen...</div>`;
+    if (grid) grid.innerHTML = `<div class="col-span-2 text-center text-zinc-600 py-10 text-sm italic">Loading menu...</div>`;
 
     const q = query(collection(db, 'menu_items'), orderBy('createdAt'));
     onSnapshot(q, (snapshot) => {
+        if (!grid) return;
         if (snapshot.empty) {
             grid.innerHTML = `<div class="col-span-2 text-center py-10">
                 <p class="text-zinc-500 italic mb-4">Menu is being prepared. Check back shortly!</p>
-                <p class="text-zinc-600 text-xs">If you're the admin, go to Admin Dashboard to seed the menu.</p>
             </div>`;
             return;
         }
@@ -256,12 +260,13 @@ async function fetchLiveMenu() {
         renderMenu(activeItems);
     }, (err) => {
         console.error("Menu listener error:", err);
-        grid.innerHTML = `<div class="col-span-2 text-center text-red-400 py-10 text-sm">Unable to load menu. Please refresh.</div>`;
+        if (grid) grid.innerHTML = `<div class="col-span-2 text-center text-red-400 py-10 text-sm">Unable to load menu.</div>`;
     });
 }
 
 function renderMenu(items) {
     const grid = document.getElementById('menu-grid');
+    if (!grid) return;
     grid.innerHTML = '';
 
     const activeTab = document.querySelector('.menu-tab.text-amber-500');
@@ -272,7 +277,6 @@ function renderMenu(items) {
         return;
     }
 
-    // Sort: new items first, then by category order
     const catOrder = { chicken:1, pork:2, lechon:3, bulaklak:4, pasta:5, drinks:6, sides:7 };
     items.sort((a,b) => {
         if (a.status==='new' && b.status!=='new') return -1;
@@ -280,14 +284,13 @@ function renderMenu(items) {
         return (catOrder[a.category]||99) - (catOrder[b.category]||99);
     });
 
-    items.forEach((item, index) => {
+    items.forEach((item) => {
         const isVisible = currentCategory === 'all' || item.category === currentCategory;
         if (!isVisible) return;
 
         const div = document.createElement('div');
         const isNew = item.status === 'new';
 
-        // First new item gets the scroll anchor
         if (isNew && !document.getElementById('new-item')) div.id = "new-item";
 
         div.className = `menu-item flex justify-between items-end border-b pb-4 group tab-animate ${isNew ? 'border-amber-500/50 relative' : 'border-white/10'}`;
@@ -316,17 +319,22 @@ function renderMenu(items) {
 }
 
 // --- Firebase-Backed Reservation Slots ---
-let mockAvailableSlots = []; // will be populated from Firestore
+let mockAvailableSlots = []; 
 
 function formatTime12(time24) {
+    if(!time24) return '';
     const [h, m] = time24.split(':');
     const hr = parseInt(h);
     return `${hr % 12 || 12}:${m} ${hr >= 12 ? 'PM' : 'AM'}`;
 }
 
+// Timezone-safe local date parser
 function formatDateReadable(dateStr) {
+    if(!dateStr) return '';
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
     const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
-    return new Date(dateStr).toLocaleDateString(undefined, options);
+    return date.toLocaleDateString(undefined, options);
 }
 
 async function loadSlotsFromFirebase() {
@@ -344,18 +352,13 @@ async function loadSlotsFromFirebase() {
             renderAvailableSlots();
         });
     } catch(e) {
-        console.warn("Firebase slots error, using fallback:", e);
-        mockAvailableSlots = [
-            { id: "S-1002", firestoreId: null, date: "2026-03-01", time: "20:30", pax: 2, booked: false },
-            { id: "S-1004", firestoreId: null, date: "2026-03-02", time: "19:30", pax: 4, booked: false },
-            { id: "S-1005", firestoreId: null, date: "2026-03-03", time: "18:00", pax: 6, booked: false }
-        ];
-        renderAvailableSlots();
+        console.warn("Firebase slots error:", e);
     }
 }
 
 function renderAvailableSlots() {
     const grid = document.getElementById('available-slots-grid');
+    if (!grid) return;
 
     if (mockAvailableSlots.length === 0) {
         grid.innerHTML = `<div class="col-span-full py-10 text-center text-zinc-500 italic">No available slots at the moment. Please check back later.</div>`;
@@ -363,7 +366,7 @@ function renderAvailableSlots() {
     }
 
     grid.innerHTML = mockAvailableSlots.map(slot => `
-        <div onclick="openBookingModal('${slot.id}', '${slot.date}', '${slot.time}', ${slot.pax})" class="bg-[#111113] border border-white/10 p-6 rounded-xl hover:border-amber-500/50 cursor-pointer transition-all duration-300 group hover:-translate-y-1 shadow-lg relative overflow-hidden" data-requires-login="true">
+        <div onclick="openBookingModal('${slot.id}', '${slot.date}', '${slot.time}', ${slot.pax})" class="bg-[#111113] border border-white/10 p-6 rounded-xl hover:border-amber-500/50 cursor-pointer transition-all duration-300 group hover:-translate-y-1 shadow-lg relative overflow-hidden">
             <div class="absolute top-0 left-0 w-1 h-full bg-amber-500/50 group-hover:bg-amber-500 transition-colors"></div>
             <div class="flex justify-between items-start mb-4">
                 <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] uppercase px-2 py-1 rounded tracking-wider font-bold">Open</span>
@@ -382,7 +385,6 @@ function renderAvailableSlots() {
 let currentlySelectedSlot = null;
 
 function openBookingModal(id, date, time, maxPax) {
-    // Check if user is logged in
     const userToken = localStorage.getItem('userToken');
     if (!userToken) {
         showToast("Please login first to make a reservation.");
@@ -391,48 +393,64 @@ function openBookingModal(id, date, time, maxPax) {
     }
 
     currentlySelectedSlot = id;
-    document.getElementById('booking-modal-date').textContent = formatDateReadable(date).toUpperCase();
-    document.getElementById('booking-modal-time').textContent = formatTime12(time);
-    document.getElementById('booking-modal-capacity').textContent = `Max capacity: ${maxPax} people`;
-    document.getElementById('pax-hint').textContent = `Max: ${maxPax}`;
-    // Set max on pax input and reset to 1
-    const paxInput = document.getElementById('booking-pax');
-    paxInput.max = Math.min(maxPax, 15);
-    paxInput.value = Math.min(2, Math.min(maxPax, 15));
+    
+    const dateEl = document.getElementById('booking-modal-date');
+    if (dateEl) dateEl.textContent = formatDateReadable(date).toUpperCase();
+    
+    const timeEl = document.getElementById('booking-modal-time');
+    if (timeEl) timeEl.textContent = formatTime12(time);
+    
+    const capacityEl = document.getElementById('booking-modal-capacity');
+    if (capacityEl) capacityEl.textContent = `Max capacity: ${maxPax} people`;
+    
+    const hintEl = document.getElementById('pax-hint');
+    if (hintEl) hintEl.textContent = `Max: ${maxPax}`;
 
-    // Auto-fill name from logged-in user
+    const paxInput = document.getElementById('booking-pax');
+    if (paxInput) {
+        paxInput.max = Math.min(maxPax, 15);
+        paxInput.value = Math.min(2, Math.min(maxPax, 15));
+    }
+
     const userName = localStorage.getItem('userName') || '';
     const userEmail = localStorage.getItem('userEmail') || '';
-    document.getElementById('booking-name').value = userName;
-    document.getElementById('booking-email').value = userEmail;
-    // Make email read-only since it comes from auth
-    document.getElementById('booking-email').readOnly = true;
-    document.getElementById('booking-email').classList.add('opacity-60', 'cursor-not-allowed');
+    
+    const nameInput = document.getElementById('booking-name');
+    if (nameInput) nameInput.value = userName;
+    
+    const emailInput = document.getElementById('booking-email');
+    if (emailInput) {
+        emailInput.value = userEmail;
+        emailInput.readOnly = true;
+        emailInput.classList.add('opacity-60', 'cursor-not-allowed');
+    }
 
     const modal = document.getElementById('booking-modal');
     const modalContent = document.getElementById('booking-modal-content');
-    modal.classList.remove('opacity-0', 'pointer-events-none');
-    modalContent.classList.remove('scale-95');
-    modalContent.classList.add('scale-100');
+    if (modal && modalContent) {
+        modal.classList.remove('opacity-0', 'pointer-events-none');
+        modalContent.classList.remove('scale-95');
+        modalContent.classList.add('scale-100');
+    }
     document.body.classList.add('overflow-hidden');
 }
 
 function closeBookingModal() {
     const modal = document.getElementById('booking-modal');
     const modalContent = document.getElementById('booking-modal-content');
-    modalContent.classList.remove('scale-100');
-    modalContent.classList.add('scale-95');
-    modal.classList.add('opacity-0', 'pointer-events-none');
+    if (modal && modalContent) {
+        modalContent.classList.remove('scale-100');
+        modalContent.classList.add('scale-95');
+        modal.classList.add('opacity-0', 'pointer-events-none');
+    }
     document.body.classList.remove('overflow-hidden');
 }
 
-// Email Notification using EmailJS REST API
 async function sendBookingEmail(details) {
     const EMAILJS_SERVICE_ID = 'service_es4jn1f';
     const EMAILJS_TEMPLATE_ID = 'template_vi0iku9';
     const EMAILJS_PUBLIC_KEY = 'xG6tOGlGNXpnAacku';
 
-    // ── EMAIL 1: Customer Confirmation ─────────────────────────────────────
     const customerParams = {
         to_name: details.name,
         to_email: details.email,
@@ -442,19 +460,9 @@ async function sendBookingEmail(details) {
         booking_time: details.time,
         guest_count: details.pax,
         reference: details.slotId,
-        message: `Hi ${details.name}!
-
-Your reservation at Chef Buster Cuisine is confirmed!
-
-📅 Date: ${details.date}
-⏰ Time: ${details.time}
-👥 Guests: ${details.pax}
-🎫 Reference: ${details.slotId}
-
-See you soon!`
+        message: `Hi ${details.name}! Your reservation at Chef Buster Cuisine is confirmed!\n\n📅 Date: ${details.date}\n⏰ Time: ${details.time}\n👥 Guests: ${details.pax}\n🎫 Reference: ${details.slotId}\n\nSee you soon!`
     };
 
-    // ── EMAIL 2: Admin Notification ────────────────────────────────────────
     const adminParams = {
         to_name: 'Chef Buster Admin',
         to_email: 'chefbustercuisine@gmail.com',
@@ -464,26 +472,10 @@ See you soon!`
         booking_time: details.time,
         guest_count: details.pax,
         reference: details.slotId,
-        message: `NEW BOOKING ALERT!
-
-Customer: ${details.name}
-Email: ${details.email}
-Phone: ${details.phone || 'N/A'}
-
-📅 Date: ${details.date}
-⏰ Time: ${details.time}
-👥 Guests: ${details.pax}
-🎫 Reference: ${details.slotId}
-
-Please prepare the table.`
+        message: `NEW BOOKING ALERT!\n\nCustomer: ${details.name}\nEmail: ${details.email}\nPhone: ${details.phone || 'N/A'}\n\n📅 Date: ${details.date}\n⏰ Time: ${details.time}\n👥 Guests: ${details.pax}\n🎫 Reference: ${details.slotId}`
     };
 
-    console.log('📧 Sending dual emails via EmailJS...');
-    console.log('   → Customer:', details.email);
-    console.log('   → Admin: chefbustercuisine@gmail.com');
-
     try {
-        // Send both emails in parallel
         const [customerRes, adminRes] = await Promise.all([
             fetch('https://api.emailjs.com/api/v1.0/email/send', {
                 method: 'POST',
@@ -507,57 +499,36 @@ Please prepare the table.`
             })
         ]);
 
-        const customerText = await customerRes.text();
-        const adminText = await adminRes.text();
-
-        console.log('EmailJS Customer response:', customerRes.status, customerText);
-        console.log('EmailJS Admin response:', adminRes.status, adminText);
-
         if (customerRes.ok && adminRes.ok) {
             showToast("Confirmation sent to your email! 📧");
             return true;
         } else {
-            const errMsg = !customerRes.ok ? `Customer email failed: ${customerText}` : `Admin email failed: ${adminText}`;
-            console.error('EmailJS partial failure:', errMsg);
             showToast("Booking confirmed! (Email notification delayed)");
             return false;
         }
-
     } catch(err) {
-        console.error('❌ EmailJS ERROR:', err);
+        console.error('EmailJS Error:', err);
         showToast("Booking confirmed! (Email could not be sent)");
         return false;
     }
 }
 
-// DEBUG: Test EmailJS manually from browser console
-window.testEmailJS = async function(testEmail, testName) {
-    console.log('Testing EmailJS dual email with:', testEmail, testName);
-    const result = await sendBookingEmail({
-        name: testName || 'Test User',
-        email: testEmail,
-        phone: '+63 912 345 6789',
-        date: '2026-05-24',
-        time: '7:30 PM',
-        pax: 2,
-        slotId: 'TEST-001',
-        maxPax: 4
-    });
-    console.log('Test result:', result);
-    return result;
-};
-
 function adjustBookingPax(delta) {
     const input = document.getElementById('booking-pax');
-    const max = parseInt(input.max) || 50;
-    input.value = Math.max(1, Math.min(max, (parseInt(input.value) || 1) + delta));
+    if (input) {
+        const max = parseInt(input.max) || 50;
+        input.value = Math.max(1, Math.min(max, (parseInt(input.value) || 1) + delta));
+    }
 }
 
 async function submitBooking() {
-    const name = document.getElementById('booking-name').value.trim();
-    const phone = document.getElementById('booking-phone').value.trim();
-    const pax = parseInt(document.getElementById('booking-pax').value) || 1;
-    // Get email from logged-in user
+    const nameInput = document.getElementById('booking-name');
+    const phoneInput = document.getElementById('booking-phone');
+    const paxInput = document.getElementById('booking-pax');
+
+    const name = nameInput ? nameInput.value.trim() : '';
+    const phone = phoneInput ? phoneInput.value.trim() : '';
+    const pax = paxInput ? parseInt(paxInput.value) || 1 : 1;
     const email = localStorage.getItem('userEmail');
     const userId = localStorage.getItem('userToken');
 
@@ -571,17 +542,11 @@ async function submitBooking() {
         return;
     }
 
-    // Find slot details
     const slot = mockAvailableSlots.find(s => s.id === currentlySelectedSlot);
     if (!slot) { closeBookingModal(); return; }
 
-    // Validate pax doesn't exceed max
     if (pax > slot.pax) {
         showToast(`Maximum ${slot.pax} guests allowed for this slot.`);
-        return;
-    }
-    if (pax > 15) {
-        showToast("Maximum 15 guests allowed per booking.");
         return;
     }
 
@@ -589,24 +554,21 @@ async function submitBooking() {
     if (btn) { btn.disabled = true; btn.textContent = 'CONFIRMING...'; }
 
     try {
-        const { db, collection, addDoc, doc, updateDoc, serverTimestamp, writeBatch } = window._fb;
+        const { db, collection, doc, writeBatch, serverTimestamp } = window._fb;
 
-        // Use batch write for atomic operation: lock slot + create booking
         const batch = writeBatch(db);
         const slotRef = doc(db, 'slots', slot.firestoreId);
         const bookingRef = doc(collection(db, 'bookings'));
 
-        // Update slot: mark as booked with user details
         batch.update(slotRef, { 
             booked: true, 
             guest: name, 
-            contact: phone,
+            contact: email,
             bookedPax: pax,
             bookedAt: serverTimestamp(),
             bookedBy: name
         });
 
-        // Create booking record
         batch.set(bookingRef, {
             slotId: slot.id,
             slotFirestoreId: slot.firestoreId,
@@ -615,7 +577,8 @@ async function submitBooking() {
             maxPax: slot.pax,
             bookedPax: pax,
             guest: name,
-            contact: phone,
+            contact: email,
+            phone: phone,
             status: 'confirmed',
             createdAt: serverTimestamp()
         });
@@ -629,7 +592,6 @@ async function submitBooking() {
         return;
     }
 
-    // Send SMS confirmation
     await sendBookingEmail({
         name: name,
         email: email,
@@ -641,19 +603,19 @@ async function submitBooking() {
         maxPax: slot.pax
     });
 
-    document.getElementById('booking-name').value = '';
-    document.getElementById('booking-phone').value = '';
-    document.getElementById('booking-pax').value = '2';
+    if (nameInput) nameInput.value = '';
+    if (phoneInput) phoneInput.value = '';
+    if (paxInput) paxInput.value = '2';
     if (btn) { btn.disabled = false; btn.textContent = 'CONFIRM RESERVATION'; }
     closeBookingModal();
 }
 
-// Toast Popup Logic
 function showToast(message) {
     const container = document.getElementById('toast-container');
+    if (!container) return;
     const toast = document.createElement('div');
     toast.className = 'bg-[#18191A] border border-amber-500/30 text-white px-6 py-4 rounded-xl shadow-[0_10px_30px_rgba(0,0,0,0.8)] text-sm tracking-wide flex items-center gap-3 toast-enter';
-    toast.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> ${message}`;
+    toast.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> ${message}`;
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -665,8 +627,8 @@ function showToast(message) {
 async function submitFeedback() {
     const msgInput = document.getElementById('feedback-message');
     const nameInput = document.getElementById('feedback-name');
-    if (msgInput.value.trim() === '') {
-        msgInput.focus();
+    if (!msgInput || msgInput.value.trim() === '') {
+        if (msgInput) msgInput.focus();
         return;
     }
     const submitBtn = document.querySelector('#feedback-modal button[onclick]');
@@ -675,14 +637,14 @@ async function submitFeedback() {
         if(!window._fb) throw new Error('Firebase not ready. Please refresh and try again.');
         const { db, collection, addDoc, serverTimestamp } = window._fb;
         await addDoc(collection(db, 'feedback'), {
-            user: nameInput.value.trim() || 'Anonymous',
+            user: nameInput ? nameInput.value.trim() || 'Anonymous' : 'Anonymous',
             msg: msgInput.value.trim(),
             read: false,
             createdAt: serverTimestamp()
         });
         showToast("Thank you! Your feedback has been sent.");
-        msgInput.value = '';
-        nameInput.value = '';
+        if (msgInput) msgInput.value = '';
+        if (nameInput) nameInput.value = '';
         closeFeedbackModal();
     } catch(e) {
         console.error("Firebase feedback error:", e);
@@ -692,14 +654,19 @@ async function submitFeedback() {
     }
 }
 
-// Mobile Menu Dropdown & FB / Feedback Modals Logic
 function openFbModal(element) {
     const modal = document.getElementById('fb-modal');
     const modalContent = document.getElementById('fb-modal-content');
+    if (!modal || !modalContent) return;
 
-    document.getElementById('modal-date').textContent = element.getAttribute('data-date');
-    document.getElementById('modal-text').innerHTML = element.getAttribute('data-content');
-    document.getElementById('modal-img').src = element.getAttribute('data-img');
+    const modalDate = document.getElementById('modal-date');
+    if (modalDate) modalDate.textContent = element.getAttribute('data-date');
+    
+    const modalText = document.getElementById('modal-text');
+    if (modalText) modalText.innerHTML = element.getAttribute('data-content');
+    
+    const modalImg = document.getElementById('modal-img');
+    if (modalImg) modalImg.src = element.getAttribute('data-img');
 
     modal.classList.remove('opacity-0', 'pointer-events-none');
     modalContent.classList.remove('scale-95');
@@ -710,36 +677,41 @@ function openFbModal(element) {
 function closeFbModal() {
     const modal = document.getElementById('fb-modal');
     const modalContent = document.getElementById('fb-modal-content');
-
-    modalContent.classList.remove('scale-100');
-    modalContent.classList.add('scale-95');
-    modal.classList.add('opacity-0', 'pointer-events-none');
+    if (modal && modalContent) {
+        modalContent.classList.remove('scale-100');
+        modalContent.classList.add('scale-95');
+        modal.classList.add('opacity-0', 'pointer-events-none');
+    }
     document.body.classList.remove('overflow-hidden');
 
     setTimeout(() => {
-        document.getElementById('modal-img').src = '';
+        const modalImg = document.getElementById('modal-img');
+        if (modalImg) modalImg.src = '';
     }, 300);
 }
 
 function openFeedbackModal() {
     const modal = document.getElementById('feedback-modal');
     const modalContent = document.getElementById('feedback-modal-content');
-    modal.classList.remove('opacity-0', 'pointer-events-none');
-    modalContent.classList.remove('scale-95');
-    modalContent.classList.add('scale-100');
+    if (modal && modalContent) {
+        modal.classList.remove('opacity-0', 'pointer-events-none');
+        modalContent.classList.remove('scale-95');
+        modalContent.classList.add('scale-100');
+    }
     document.body.classList.add('overflow-hidden');
 }
 
 function closeFeedbackModal() {
     const modal = document.getElementById('feedback-modal');
     const modalContent = document.getElementById('feedback-modal-content');
-    modalContent.classList.remove('scale-100');
-    modalContent.classList.add('scale-95');
-    modal.classList.add('opacity-0', 'pointer-events-none');
+    if (modal && modalContent) {
+        modalContent.classList.remove('scale-100');
+        modalContent.classList.add('scale-95');
+        modal.classList.add('opacity-0', 'pointer-events-none');
+    }
     document.body.classList.remove('overflow-hidden');
 }
 
-// --- Auth Modal Logic ---
 let currentAuthMode = 'login';
 
 function openAuthModal(mode) {
@@ -747,18 +719,22 @@ function openAuthModal(mode) {
     updateAuthUI();
     const modal = document.getElementById('auth-modal');
     const modalContent = document.getElementById('auth-modal-content');
-    modal.classList.remove('opacity-0', 'pointer-events-none');
-    modalContent.classList.remove('scale-95');
-    modalContent.classList.add('scale-100');
+    if (modal && modalContent) {
+        modal.classList.remove('opacity-0', 'pointer-events-none');
+        modalContent.classList.remove('scale-95');
+        modalContent.classList.add('scale-100');
+    }
     document.body.classList.add('overflow-hidden');
 }
 
 function closeAuthModal() {
     const modal = document.getElementById('auth-modal');
     const modalContent = document.getElementById('auth-modal-content');
-    modalContent.classList.remove('scale-100');
-    modalContent.classList.add('scale-95');
-    modal.classList.add('opacity-0', 'pointer-events-none');
+    if (modal && modalContent) {
+        modalContent.classList.remove('scale-100');
+        modalContent.classList.add('scale-95');
+        modal.classList.add('opacity-0', 'pointer-events-none');
+    }
     document.body.classList.remove('overflow-hidden');
 }
 
@@ -772,6 +748,8 @@ function updateAuthUI() {
     const submitBtn = document.getElementById('auth-submit-btn');
     const toggleBtn = document.getElementById('auth-toggle-btn');
     const regFields = document.getElementById('register-fields');
+
+    if (!title || !submitBtn || !toggleBtn || !regFields) return;
 
     if (currentAuthMode === 'login') {
         title.textContent = 'Login';
@@ -787,7 +765,6 @@ function updateAuthUI() {
 }
 
 async function submitAuth() {
-    // Wait for Firebase to be ready
     if (!window._fb) {
         showToast("Firebase is initializing, please wait...");
         window._fbReady.then(() => submitAuth());
@@ -796,15 +773,20 @@ async function submitAuth() {
 
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
+    const displayName = document.getElementById('auth-display-name').value.trim();
     const adminKey = document.getElementById('auth-admin-key').value.trim();
     const submitBtn = document.getElementById('auth-submit-btn');
+
+    if (currentAuthMode === 'register' && !displayName) {
+        showToast("Please enter your display name.");
+        return;
+    }
 
     if (!email || !password) {
         showToast("Please enter both email and password.");
         return;
     }
 
-    // Validate admin key (works for both login AND register)
     const ADMIN_SECRET = 'CHEFBUSTERSTAFF2026';
     const isAdminKeyValid = adminKey === ADMIN_SECRET;
     const isAdminKeyProvided = adminKey !== '';
@@ -819,17 +801,22 @@ async function submitAuth() {
         return;
     }
 
-    const originalBtnText = submitBtn.textContent;
-    submitBtn.textContent = 'PROCESSING...';
-    submitBtn.disabled = true;
-    submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
+    const originalBtnText = submitBtn ? submitBtn.textContent : 'PROCESS';
+    if (submitBtn) {
+        submitBtn.textContent = 'PROCESSING...';
+        submitBtn.disabled = true;
+        submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
+    }
 
     try {
-        const { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, db, doc, getDoc, setDoc } = window._fb;
+        const { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, db, doc, getDoc, setDoc } = window._fb;
         let userCredential;
 
         if (currentAuthMode === 'register') {
             userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            if (displayName) {
+                await updateProfile(userCredential.user, { displayName: displayName });
+            }
         } else {
             userCredential = await signInWithEmailAndPassword(auth, email, password);
         }
@@ -837,38 +824,34 @@ async function submitAuth() {
         const user = userCredential.user;
         const adminEmails = ['chefbustercuisine@gmail.com'];
 
-        // ── CHECK FIRESTORE FOR SAVED ROLE ─────────────────────────────
         let savedRole = null;
+        let savedDisplayName = null;
         try {
             const userDoc = await getDoc(doc(db, 'users', user.uid));
             if (userDoc.exists()) {
                 savedRole = userDoc.data().role;
+                savedDisplayName = userDoc.data().displayName;
             }
         } catch(e) {
             console.warn('Could not read user role from Firestore:', e);
         }
 
-        // Determine role with priority:
-        // 1. Hardcoded admin emails
-        // 2. Previously saved role in Firestore (from secret key)
-        // 3. Admin key provided this time
-        // 4. Default to customer
         let role = 'customer';
         if (adminEmails.includes(user.email)) {
             role = 'admin';
         } else if (savedRole === 'admin') {
-            role = 'admin';  // Previously promoted via secret key
+            role = 'admin';  
         } else if (isAdminKeyValid) {
-            role = 'admin';  // First-time promotion via secret key
+            role = 'admin';  
         }
 
-        // ── SAVE ROLE TO FIRESTORE ─────────────────────────────────────
-        // Always update Firestore so admin status persists across devices/logouts
+        const finalDisplayName = (currentAuthMode === 'register') ? displayName : (savedDisplayName || user.displayName || user.email);
+
         try {
             await setDoc(doc(db, 'users', user.uid), {
                 email: user.email,
                 role: role,
-                displayName: user.displayName || user.email,
+                displayName: finalDisplayName,
                 photoURL: user.photoURL || '',
                 updatedAt: new Date().toISOString()
             }, { merge: true });
@@ -879,7 +862,7 @@ async function submitAuth() {
         localStorage.setItem('userToken', user.uid);
         localStorage.setItem('userRole', role);
         localStorage.setItem('userEmail', user.email);
-        localStorage.setItem('userName', user.displayName || user.email);
+        localStorage.setItem('userName', finalDisplayName);
         localStorage.setItem('userPhoto', user.photoURL || '');
 
         const isAdmin = role === 'admin';
@@ -888,6 +871,7 @@ async function submitAuth() {
         document.getElementById('auth-email').value = '';
         document.getElementById('auth-password').value = '';
         document.getElementById('auth-admin-key').value = '';
+        document.getElementById('auth-display-name').value = '';
 
         updateSessionUI();
         closeAuthModal();
@@ -897,33 +881,31 @@ async function submitAuth() {
         }
 
     } catch (error) {
-        console.error("Auth/DB Error:", error.code, error.message, error);
-
-        // Handle Firestore permission errors (from setDoc/getDoc)
+        console.error("Auth/DB Error:", error);
         if (error.code === 'permission-denied' || error.message?.includes('Missing or insufficient permissions')) {
-            showToast('Database permission denied. Ask admin to update Firestore rules.', 'error');
+            showToast('Database permission denied. Contact admin.');
         } else {
             const msg = {
                 'auth/user-not-found': 'No account found with that email.',
                 'auth/wrong-password': 'Incorrect password.',
-                'auth/email-already-in-use': 'This email is already registered. Try logging in instead.',
+                'auth/email-already-in-use': 'This email is already registered.',
                 'auth/weak-password': 'Password must be at least 6 characters.',
                 'auth/invalid-email': 'Please enter a valid email address.',
                 'auth/invalid-credential': 'Incorrect email or password.',
-                'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
-                'auth/network-request-failed': 'Network error. Check your internet connection.',
-                'auth/operation-not-allowed': 'Email/password sign-in is not enabled. Enable it in Firebase Console.'
+                'auth/too-many-requests': 'Too many attempts. Please try again later.',
+                'auth/network-request-failed': 'Network error.'
             }[error.code] || (error.message || `Error: ${error.code || 'Unknown error'}`);
             showToast(msg);
         }
     } finally {
-        submitBtn.textContent = originalBtnText;
-        submitBtn.disabled = false;
-        submitBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+        if (submitBtn) {
+            submitBtn.textContent = originalBtnText;
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('opacity-70', 'cursor-not-allowed');
+        }
     }
 }
 
-// Digital Clock Logic
 function updateClock() {
     const clockElement = document.getElementById('digital-clock');
     if (!clockElement) return;
@@ -940,7 +922,6 @@ function updateClock() {
     clockElement.textContent = `${hours}:${minutes} ${ampm}`;
 }
 
-// --- Exterior Day/Night Switch Logic ---
 const imageDayURL = 'https://res.cloudinary.com/dkogu5r9n/image/upload/v1773342053/Gemini_Generated_Image_hluppbhluppbhlup_zmxlcn.png';
 const imageNightURL = 'https://res.cloudinary.com/dkogu5r9n/image/upload/v1773341818/night_c5oum2.jpg';
 
@@ -1000,16 +981,18 @@ function applyExtTheme(night) {
     }, 150);
 }
 
-// ── PROFILE MODAL FUNCTIONS ──────────────────────────────────
 function openProfileModal() {
     const modal = document.getElementById('profile-modal');
+    if (!modal) return;
     modal.classList.remove('hidden');
     setTimeout(() => modal.classList.remove('opacity-0', 'pointer-events-none'), 10);
     loadProfileData();
+    loadProfileBookings();
 }
 
 function closeProfileModal() {
     const modal = document.getElementById('profile-modal');
+    if (!modal) return;
     modal.classList.add('opacity-0', 'pointer-events-none');
     setTimeout(() => modal.classList.add('hidden'), 300);
 }
@@ -1019,21 +1002,66 @@ function loadProfileData() {
     const userName = localStorage.getItem('userName') || 'User';
     const userEmail = localStorage.getItem('userEmail') || 'user@example.com';
     
-    document.getElementById('profile-name').textContent = userName;
-    document.getElementById('profile-email').textContent = userEmail;
-    document.getElementById('profile-full-name').value = userData.fullName || userName;
-    document.getElementById('profile-form-email').value = userEmail;
-    document.getElementById('profile-phone').value = userData.phone || '';
-    document.getElementById('profile-location').value = userData.location || '';
+    const nameEl = document.getElementById('profile-name');
+    if (nameEl) nameEl.textContent = userName;
     
-    // Update avatar
-    const avatarName = userName.replace(/[^a-zA-Z\s]/g, '');
-    document.getElementById('profile-avatar').src = `https://ui-avatars.com/api/?name=${encodeURIComponent(avatarName)}&background=ea580c&color=fff&size=100`;
+    const emailEl = document.getElementById('profile-email');
+    if (emailEl) emailEl.textContent = userEmail;
     
-    // Load preferences
-    document.getElementById('profile-notifications').checked = userData.notifications !== false;
-    document.getElementById('profile-promotions').checked = userData.promotions === true;
-    document.getElementById('profile-sms').checked = userData.sms === true;
+    const fullNameInput = document.getElementById('profile-full-name');
+    if (fullNameInput) fullNameInput.value = userData.fullName || userName;
+    
+    const formEmailInput = document.getElementById('profile-form-email');
+    if (formEmailInput) formEmailInput.value = userEmail;
+    
+    const phoneInput = document.getElementById('profile-phone');
+    if (phoneInput) phoneInput.value = userData.phone || '';
+    
+    const locInput = document.getElementById('profile-location');
+    if (locInput) locInput.value = userData.location || '';
+    
+    const avatarImg = document.getElementById('profile-avatar');
+    if (avatarImg) {
+        const avatarName = userName.replace(/[^a-zA-Z\s]/g, '');
+        avatarImg.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(avatarName)}&background=ea580c&color=fff&size=100`;
+    }
+    
+    const notifCheck = document.getElementById('profile-notifications');
+    if (notifCheck) notifCheck.checked = userData.notifications !== false;
+    
+    const promoCheck = document.getElementById('profile-promotions');
+    if (promoCheck) promoCheck.checked = userData.promotions === true;
+    
+    const smsCheck = document.getElementById('profile-sms');
+    if (smsCheck) smsCheck.checked = userData.sms === true;
+}
+
+// Fetch active user reservations from the database to update profile stats
+async function loadProfileBookings() {
+    const userEmail = localStorage.getItem('userEmail');
+    if (!userEmail || !window._fb) return;
+    try {
+        const { db, collection, getDocs, query } = window._fb;
+        const q = query(collection(db, 'bookings'));
+        const snap = await getDocs(q);
+        const myBookings = snap.docs
+            .map(d => d.data())
+            .filter(b => b.contact === userEmail || b.guest === localStorage.getItem('userName'));
+        
+        const total = myBookings.length;
+        const completed = myBookings.filter(b => b.status === 'Completed' || b.status === 'completed').length;
+        const upcoming = myBookings.filter(b => b.status === 'Upcoming' || b.status === 'confirmed').length;
+        
+        const totalEl = document.getElementById('profile-total-bookings');
+        const compEl = document.getElementById('profile-completed');
+        const upcEl = document.getElementById('profile-upcoming');
+        
+        if (totalEl) totalEl.textContent = total;
+        if (compEl) compEl.textContent = completed;
+        if (upcEl) upcEl.textContent = upcoming;
+    } catch(e) {
+        console.warn("Could not load user booking stats:", e);
+    }
 }
 
 async function saveProfileChanges() {
@@ -1067,7 +1095,7 @@ async function saveProfileChanges() {
     }
 }
 
-// Expose all interactive functions on window for onclick= and event handlers in index.html
+// Global Exports
 window.openAuthModal = openAuthModal;
 window.closeAuthModal = closeAuthModal;
 window.toggleAuthMode = toggleAuthMode;
@@ -1083,6 +1111,8 @@ window.sendPasswordReset = sendPasswordReset;
 window.logout = logout;
 window.adjustBookingPax = adjustBookingPax;
 window.submitBooking = submitBooking;
+window.openBookingModal = openBookingModal;
+window.closeBookingModal = closeBookingModal;
 window.openProfileModal = openProfileModal;
 window.closeProfileModal = closeProfileModal;
 window.loadProfileData = loadProfileData;
@@ -1090,18 +1120,17 @@ window.saveProfileChanges = saveProfileChanges;
 window.showToast = showToast;
 window.updateSessionUI = updateSessionUI;
 
-// --- Initialize Event Listeners & Hooks ---
+// App Setup
 window._fbReady.then(() => {
-    console.log('Firebase ready, initializing app...');
+    console.log('Firebase initialized');
     fetchLiveMenu();
     loadSlotsFromFirebase();
     updateSessionUI();
 }).catch(err => {
     console.error('Firebase init failed:', err);
-    showToast('Failed to connect to database. Please refresh.', 'error');
+    showToast('Failed to connect to database. Please refresh.');
 });
 
-// Preloader Removal & Initialize Logic
 window.addEventListener('load', () => {
     const preloader = document.getElementById('preloader');
     if (preloader) {
@@ -1115,7 +1144,6 @@ window.addEventListener('load', () => {
     }
 });
 
-// Menu Tabs Logic
 const tabBtns = document.querySelectorAll('.menu-tab');
 tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1140,11 +1168,9 @@ tabBtns.forEach(btn => {
     });
 });
 
-// Clock Updates
 updateClock();
 setInterval(updateClock, 1000);
 
-// Day/Night switch listener
 const extThemeToggle = document.getElementById('ext-theme-toggle');
 if (extThemeToggle) {
     const currentHour = new Date().getHours();
@@ -1157,7 +1183,6 @@ if (extThemeToggle) {
     });
 }
 
-// Mobile Menu Toggle
 const mobileBtn = document.getElementById('mobile-menu-btn');
 const mobileMenu = document.getElementById('mobile-menu');
 const mobileLinks = document.querySelectorAll('.mobile-link');
@@ -1174,7 +1199,6 @@ if (mobileBtn && mobileMenu) {
     });
 }
 
-// Back to Top button
 const backToTopBtn = document.getElementById('back-to-top');
 if (backToTopBtn) {
     window.addEventListener('scroll', () => {
@@ -1191,7 +1215,6 @@ if (backToTopBtn) {
     });
 }
 
-// Add FB Modal click to close listener
 const fbModal = document.getElementById('fb-modal');
 if (fbModal) {
     fbModal.addEventListener('click', function (e) {
@@ -1201,7 +1224,6 @@ if (fbModal) {
     });
 }
 
-// Add Feedback Modal click to close listener
 const feedbackModal = document.getElementById('feedback-modal');
 if (feedbackModal) {
     feedbackModal.addEventListener('click', function (e) {
@@ -1211,7 +1233,6 @@ if (feedbackModal) {
     });
 }
 
-// Add Auth Modal click to close listener
 const authModal = document.getElementById('auth-modal');
 if (authModal) {
     authModal.addEventListener('click', function (e) {
@@ -1221,7 +1242,6 @@ if (authModal) {
     });
 }
 
-// Add Booking Modal click to close listener
 const bookingModal = document.getElementById('booking-modal');
 if (bookingModal) {
     bookingModal.addEventListener('click', function (e) {
