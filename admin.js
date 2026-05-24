@@ -41,6 +41,28 @@ onAuthStateChanged(auth, (user) => {
 
   if (isAdmin) {
     document.body.style.visibility = 'visible';
+    
+    // Set logged-in user display details
+    const staffName = (user && user.displayName) || localStorage.getItem('userName') || (user && user.email) || 'Staff';
+    const staffEmail = (user && user.email) || localStorage.getItem('userEmail') || '';
+    const staffPhoto = (user && user.photoURL) || localStorage.getItem('userPhoto') || '';
+
+    const timeinInput = document.getElementById('timein-staff');
+    if (timeinInput) timeinInput.value = staffName;
+    const activityInput = document.getElementById('activity-staff');
+    if (activityInput) activityInput.value = staffName;
+
+    const headerName = document.getElementById('admin-header-name');
+    if (headerName) headerName.textContent = staffName;
+    const headerRole = document.getElementById('admin-header-role');
+    if (headerRole) {
+      headerRole.textContent = staffEmail === 'chefbustercuisine@gmail.com' ? 'Owner / Admin' : 'Staff / Admin';
+    }
+    const headerAvatar = document.getElementById('admin-header-avatar');
+    if (headerAvatar) {
+      headerAvatar.src = staffPhoto || `https://ui-avatars.com/api/?name=${encodeURIComponent(staffName)}&background=ea580c&color=fff`;
+    }
+
     // Wait for _fb to be ready before starting listeners
     window._fbReady.then(() => {
       if (typeof window._startFirestoreListeners === 'function') {
@@ -70,6 +92,7 @@ window._startFirestoreListeners = function() {
   // Bookings listener
   onSnapshot(query(collection(db, 'bookings'), orderBy('createdAt')), snap => {
     db_local.bookings = snap.docs.map(d => ({ firestoreId: d.id, ...d.data() }));
+    renderData();
   }, err => console.warn('Bookings listener error:', err));
 
   // Feedback listener
@@ -262,79 +285,469 @@ function closeOwnerPanel() {
   window._ownerAuthenticated = false;
 }
 
-function renderOwnerData() {
-  // Staff Logs
-  const logsList = document.getElementById('owner-staff-logs');
-  logsList.innerHTML = ownerData.fullStaffLogs.map(log => {
-    const date = new Date(log.timestamp);
-    const timeStr = `${date.toLocaleDateString()} at ${formatTime12(date.toTimeString().slice(0,5))}`;
-    return `
-    <div class="p-4 flex items-start gap-4 hover:bg-white/[0.02] transition-colors">
-      <div class="w-9 h-9 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold shrink-0 border border-amber-500/20 text-sm">
-        ${log.staff.charAt(0)}
-      </div>
-      <div class="flex-1 min-w-0">
-        <div class="flex justify-between items-start gap-2">
-          <p class="text-white text-sm font-medium">${log.staff}</p>
-          <span class="text-[9px] bg-red-500/10 text-red-400 px-2 py-0.5 rounded border border-red-500/20 font-bold uppercase shrink-0">🔒 Locked</span>
+function computeRevenueBreakdown() {
+  const categoryTotals = {};
+  let totalAll = 0;
+  
+  db_local.bookings.forEach(b => {
+    if (b.itemsOrdered && Array.isArray(b.itemsOrdered)) {
+      b.itemsOrdered.forEach(item => {
+        const category = item.category || 'other';
+        const cost = (item.price || 0) * (item.quantity || 1);
+        categoryTotals[category] = (categoryTotals[category] || 0) + cost;
+        totalAll += cost;
+      });
+    } else if (b.amount) {
+      categoryTotals['other'] = (categoryTotals['other'] || 0) + b.amount;
+      totalAll += b.amount;
+    }
+  });
+
+  const categoriesList = [
+    { id: 'chicken', label: '🍗 Chicken' },
+    { id: 'pork', label: '🥩 Pork' },
+    { id: 'lechon', label: '🐷 Lechon' },
+    { id: 'bulaklak', label: '🍖 Bulaklak' },
+    { id: 'pasta', label: '🍝 Pasta' },
+    { id: 'drinks', label: '🥤 Drinks' },
+    { id: 'sides', label: '🥗 Sides' },
+    { id: 'other', label: '📦 Other' }
+  ];
+
+  const breakdown = categoriesList.map(c => {
+    const amt = categoryTotals[c.id] || 0;
+    const pct = totalAll > 0 ? Math.round((amt / totalAll) * 100) : 0;
+    return { label: c.label, amount: amt, pct: pct };
+  }).filter(item => item.amount > 0);
+
+  return { breakdown, totalAll };
+}
+
+function computeMostOrderedFood() {
+  const foodCounts = {};
+  db_local.bookings.forEach(b => {
+    if (b.itemsOrdered && Array.isArray(b.itemsOrdered)) {
+      b.itemsOrdered.forEach(item => {
+        const name = item.name;
+        const qty = item.quantity || 1;
+        const revenue = (item.price || 0) * qty;
+        if (!foodCounts[name]) {
+          foodCounts[name] = { name: name, quantity: 0, revenue: 0, category: item.category || 'other' };
+        }
+        foodCounts[name].quantity += qty;
+        foodCounts[name].revenue += revenue;
+      });
+    }
+  });
+
+  return Object.values(foodCounts).sort((a,b) => b.quantity - a.quantity);
+}
+
+function switchOwnerTab(tabName) {
+  const overviewContent = document.getElementById('owner-overview-content');
+  const reportsContent = document.getElementById('owner-reports-content');
+  const overviewBtn = document.getElementById('owner-tab-overview');
+  const reportsBtn = document.getElementById('owner-tab-reports');
+  
+  if (tabName === 'overview') {
+    if (overviewContent) overviewContent.classList.remove('hidden');
+    if (reportsContent) reportsContent.classList.add('hidden');
+    if (overviewBtn) overviewBtn.className = 'owner-tab-btn border-b-2 border-amber-500 text-amber-500 px-4 py-2 text-sm font-bold uppercase tracking-wider transition-all';
+    if (reportsBtn) reportsBtn.className = 'owner-tab-btn border-b-2 border-transparent text-zinc-400 hover:text-white px-4 py-2 text-sm font-bold uppercase tracking-wider transition-all';
+  } else {
+    if (overviewContent) overviewContent.classList.add('hidden');
+    if (reportsContent) reportsContent.classList.remove('hidden');
+    if (overviewBtn) overviewBtn.className = 'owner-tab-btn border-b-2 border-transparent text-zinc-400 hover:text-white px-4 py-2 text-sm font-bold uppercase tracking-wider transition-all';
+    if (reportsBtn) reportsBtn.className = 'owner-tab-btn border-b-2 border-amber-500 text-amber-500 px-4 py-2 text-sm font-bold uppercase tracking-wider transition-all';
+    
+    const picker = document.getElementById('report-month-picker');
+    if (picker && !picker.value) {
+      const now = new Date();
+      const yr = now.getFullYear();
+      const mo = String(now.getMonth() + 1).padStart(2, '0');
+      picker.value = `${yr}-${mo}`;
+      renderReport();
+    }
+  }
+}
+window.switchOwnerTab = switchOwnerTab;
+
+function printOwnerReport() {
+  const printContent = document.getElementById('report-print-area').innerHTML;
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  
+  const doc = iframe.contentWindow.document;
+  doc.write(`
+    <html>
+      <head>
+        <title>Chefbuster Monthly Report</title>
+        <style>
+          body { font-family: Arial, sans-serif; padding: 40px; color: #111; background: #fff; }
+          h1, h2, h3 { color: #000; margin-bottom: 10px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+          th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+          th { background: #f5f5f5; font-weight: bold; }
+          .text-right { text-align: right; }
+          .font-bold { font-weight: bold; }
+          .mb-6 { margin-bottom: 24px; }
+          .grid { display: grid; grid-template-cols: 1fr 1fr; gap: 20px; }
+          .border { border: 1px solid #ddd; }
+          .p-4 { padding: 16px; }
+          .rounded-lg { border-radius: 8px; }
+        </style>
+      </head>
+      <body>
+        ${printContent}
+      </body>
+    </html>
+  `);
+  doc.close();
+  
+  setTimeout(() => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
+    document.body.removeChild(iframe);
+  }, 500);
+}
+window.printOwnerReport = printOwnerReport;
+
+function renderReport() {
+  const picker = document.getElementById('report-month-picker');
+  if (!picker) return;
+  const selectedMonth = picker.value;
+  if (!selectedMonth) {
+    document.getElementById('report-print-area').innerHTML = `
+      <p class="text-zinc-500 italic text-sm text-center py-12">Please select a month to generate report</p>
+    `;
+    return;
+  }
+
+  const [yearStr, monthStr] = selectedMonth.split('-');
+  const targetYear = parseInt(yearStr);
+  const targetMonth = parseInt(monthStr);
+
+  const monthlyBookings = db_local.bookings.filter(b => {
+    if (!b.date) return false;
+    const [by, bm, bd] = b.date.split('-').map(Number);
+    return by === targetYear && bm === targetMonth;
+  });
+
+  const monthlyFeedback = db_local.feedback.filter(f => {
+    if (!f.createdAt) return false;
+    const d = new Date(f.createdAt.seconds * 1000);
+    return d.getFullYear() === targetYear && (d.getMonth() + 1) === targetMonth;
+  });
+
+  const monthlyTimeins = db_local.timeins.filter(t => {
+    if (!t.timestamp) return false;
+    const d = new Date(t.timestamp);
+    return d.getFullYear() === targetYear && (d.getMonth() + 1) === targetMonth;
+  });
+
+  const revenue = monthlyBookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+  const bookingsCount = monthlyBookings.length;
+  const avgPax = bookingsCount > 0 
+    ? (monthlyBookings.reduce((sum, b) => sum + (b.bookedPax || b.pax || 0), 0) / bookingsCount).toFixed(1)
+    : '0.0';
+  const avgRating = monthlyFeedback.length > 0
+    ? (monthlyFeedback.reduce((sum, f) => sum + (f.rating || 5), 0) / monthlyFeedback.length).toFixed(1)
+    : 'N/A';
+
+  const foodCounts = {};
+  monthlyBookings.forEach(b => {
+    if (b.itemsOrdered && Array.isArray(b.itemsOrdered)) {
+      b.itemsOrdered.forEach(item => {
+        const name = item.name;
+        const qty = item.quantity || 1;
+        const rev = (item.price || 0) * qty;
+        if (!foodCounts[name]) {
+          foodCounts[name] = { name, category: item.category || 'other', quantity: 0, revenue: 0 };
+        }
+        foodCounts[name].quantity += qty;
+        foodCounts[name].revenue += rev;
+      });
+    }
+  });
+  const sortedFoods = Object.values(foodCounts).sort((a,b) => b.quantity - a.quantity);
+
+  const monthNames = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+  const monthName = monthNames[targetMonth - 1];
+
+  let html = `
+    <div class="space-y-8 text-white">
+      <div class="border-b border-white/10 pb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h2 class="text-2xl font-bold accent-font text-amber-400">Monthly Business Report</h2>
+          <p class="text-zinc-400 text-sm mt-1">Chefbuster Restaurant Management System</p>
         </div>
-        <p class="text-zinc-500 text-xs mt-0.5">${log.type}</p>
-        ${log.location ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(log.location)}" target="_blank" class="inline-flex items-center gap-1 mt-1 text-blue-400 hover:text-blue-300 text-xs"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${log.location}</a>` : ''}
-        <p class="text-zinc-600 text-[10px] mt-1 font-mono">${timeStr}</p>
-      </div>
-    </div>`;
-  }).join('');
-
-  // Bookings
-  const tbody = document.getElementById('owner-bookings');
-  tbody.innerHTML = ownerData.bookings.map(b => `
-    <tr class="hover:bg-white/[0.02] transition-colors">
-      <td class="px-5 py-3 text-white font-medium text-sm">${b.guest}</td>
-      <td class="px-5 py-3 text-zinc-400 text-sm">${b.date} <span class="text-zinc-600">${formatTime12(b.time)}</span></td>
-      <td class="px-5 py-3 text-zinc-400 text-sm">${b.pax}</td>
-      <td class="px-5 py-3 text-amber-400 font-mono text-sm font-bold">${b.amount}</td>
-      <td class="px-5 py-3">
-        <span class="px-2 py-1 ${b.status==='Completed'?'bg-green-500/10 text-green-400 border-green-500/20':'bg-blue-500/10 text-blue-400 border-blue-500/20'} border rounded text-[10px] uppercase font-bold tracking-widest">${b.status}</span>
-      </td>
-      <td class="px-5 py-3 text-zinc-500 text-xs font-mono">${b.contact}</td>
-    </tr>
-  `).join('');
-
-  // Revenue
-  const rev = document.getElementById('owner-revenue');
-  rev.innerHTML = ownerData.revenue.map(r => `
-    <div>
-      <div class="flex justify-between items-center mb-1.5">
-        <span class="text-sm text-zinc-300 font-medium">${r.label}</span>
         <div class="text-right">
-          <span class="text-sm text-amber-400 font-bold font-mono">₱${r.amount.toLocaleString()}</span>
-          <span class="text-zinc-600 text-xs ml-2">${r.pct}%</span>
+          <p class="text-lg font-bold font-mono text-zinc-100">${monthName} ${targetYear}</p>
+          <p class="text-xs text-zinc-500 font-mono">Generated: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}</p>
         </div>
       </div>
-      <div class="w-full bg-black/60 rounded-full h-2 border border-white/5">
-        <div class="bg-gradient-to-r from-amber-600 to-amber-400 h-2 rounded-full transition-all duration-700" style="width:${r.pct}%"></div>
-      </div>
-    </div>
-  `).join('');
 
-  // Feedback
-  const fbList = document.getElementById('owner-feedback');
-  const allFb = [...db_local.feedback];
-  fbList.innerHTML = allFb.map(fb => `
-    <div class="p-5 flex gap-4 hover:bg-white/[0.02] transition-colors ${fb.read?'':'bg-amber-500/[0.02]'}">
-      <div class="w-9 h-9 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold shrink-0 text-sm">
-        ${fb.user.charAt(0)}
-      </div>
-      <div class="flex-1">
-        <div class="flex justify-between items-start">
-          <p class="text-white text-sm font-medium">${fb.user}</p>
-          <div class="flex gap-0.5">${Array(fb.rating||5).fill(0).map(()=>'<span class="text-amber-400 text-xs">★</span>').join('')}</div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-black/40 border border-white/5 p-4 rounded-xl">
+          <p class="text-zinc-500 text-xs font-semibold uppercase tracking-wider mb-1">Monthly Revenue</p>
+          <p class="text-xl font-bold font-mono text-amber-400">₱${revenue.toLocaleString()}</p>
         </div>
-        <p class="text-zinc-400 text-sm mt-1">${fb.msg}</p>
-        <p class="text-zinc-600 text-xs mt-1">${fb.time}</p>
+        <div class="bg-black/40 border border-white/5 p-4 rounded-xl">
+          <p class="text-zinc-500 text-xs font-semibold uppercase tracking-wider mb-1">Total Bookings</p>
+          <p class="text-xl font-bold text-zinc-100">${bookingsCount}</p>
+        </div>
+        <div class="bg-black/40 border border-white/5 p-4 rounded-xl">
+          <p class="text-zinc-500 text-xs font-semibold uppercase tracking-wider mb-1">Avg. Pax / Booking</p>
+          <p class="text-xl font-bold text-zinc-100">${avgPax}</p>
+        </div>
+        <div class="bg-black/40 border border-white/5 p-4 rounded-xl">
+          <p class="text-zinc-500 text-xs font-semibold uppercase tracking-wider mb-1">Avg. Feedback Rating</p>
+          <p class="text-xl font-bold text-amber-400">${avgRating} ★</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div class="space-y-3">
+          <h3 class="text-base font-bold accent-font text-amber-400 border-b border-white/5 pb-2">Menu Sales & Dish Rankings</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="text-zinc-500 border-b border-white/5 uppercase">
+                  <th class="py-2">Dish</th>
+                  <th class="py-2 text-center">Qty</th>
+                  <th class="py-2 text-right">Revenue</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/5 text-zinc-300">
+                ${sortedFoods.map((food, idx) => `
+                  <tr>
+                    <td class="py-2 font-medium"><span class="text-amber-500 font-bold mr-1">#${idx+1}</span> ${food.name}</td>
+                    <td class="py-2 text-center font-mono">${food.quantity}</td>
+                    <td class="py-2 text-right font-mono">₱${food.revenue.toLocaleString()}</td>
+                  </tr>
+                `).join('') || '<tr><td colspan="3" class="py-4 text-center text-zinc-600 italic">No food sales this month</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h3 class="text-base font-bold accent-font text-amber-400 border-b border-white/5 pb-2">Staff Activity & Time Summary</h3>
+          <div class="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+            ${monthlyTimeins.map(t => {
+              const d = new Date(t.timestamp);
+              return `
+                <div class="flex justify-between items-center bg-black/20 p-2.5 rounded-lg border border-white/5 text-xs">
+                  <div>
+                    <span class="font-medium text-zinc-200">${t.staff}</span>
+                    <p class="text-[10px] text-zinc-500 font-mono">${d.toLocaleDateString()} at ${formatTime12(d.toTimeString().slice(0,5))}</p>
+                  </div>
+                  <span class="bg-green-500/10 text-green-400 px-2 py-0.5 rounded text-[10px] border border-green-500/20 font-bold uppercase">Clocked In</span>
+                </div>
+              `;
+            }).join('') || '<p class="text-zinc-600 italic text-center text-xs py-8">No staff activity recorded this month</p>'}
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <h3 class="text-base font-bold accent-font text-amber-400 border-b border-white/5 pb-2">Bookings Financial Details</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs whitespace-nowrap">
+            <thead>
+              <tr class="text-zinc-500 border-b border-white/5 uppercase">
+                <th class="py-2">Guest</th>
+                <th class="py-2">Date & Time</th>
+                <th class="py-2 text-center">Pax</th>
+                <th class="py-2">Food Ordered</th>
+                <th class="py-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5 text-zinc-300">
+              ${monthlyBookings.map(b => {
+                const itemsStr = b.itemsOrdered && b.itemsOrdered.length > 0
+                  ? b.itemsOrdered.map(item => `${item.name} (x${item.quantity})`).join(', ')
+                  : '—';
+                const amountText = b.amount ? `₱${b.amount.toLocaleString()}` : '—';
+                return `
+                  <tr>
+                    <td class="py-2 text-white font-medium">${b.guest || b.bookedBy || 'Guest'}</td>
+                    <td class="py-2">${b.date} <span class="text-zinc-500 ml-1 font-mono">${formatTime12(b.time)}</span></td>
+                    <td class="py-2 text-center font-mono">${b.bookedPax || b.pax || 0}</td>
+                    <td class="py-2 max-w-[200px] truncate text-zinc-400" title="${itemsStr}">${itemsStr}</td>
+                    <td class="py-2 text-right font-mono text-amber-400 font-bold">${amountText}</td>
+                  </tr>
+                `;
+              }).join('') || '<tr><td colspan="5" class="py-4 text-center text-zinc-600 italic">No bookings recorded this month</td></tr>'}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-  `).join('');
+  `;
+
+  document.getElementById('report-print-area').innerHTML = html;
+}
+window.renderReport = renderReport;
+
+function renderOwnerData() {
+  const totalRevenue = db_local.bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+  const totalBookings = db_local.bookings.length;
+  const activeStaff = new Set(db_local.timeins.map(t => t.staff)).size;
+  const ratings = db_local.feedback.map(fb => fb.rating || 5);
+  const avgRating = ratings.length > 0 ? (ratings.reduce((sum, r) => sum + r, 0) / ratings.length).toFixed(1) : '5.0';
+
+  const revEl = document.getElementById('owner-stat-revenue');
+  if (revEl) revEl.textContent = `₱${totalRevenue.toLocaleString()}`;
+  const bookingsEl = document.getElementById('owner-stat-bookings');
+  if (bookingsEl) bookingsEl.textContent = totalBookings;
+  const staffEl = document.getElementById('owner-stat-staff');
+  if (staffEl) staffEl.textContent = activeStaff;
+  const ratingEl = document.getElementById('owner-stat-rating');
+  if (ratingEl) ratingEl.innerHTML = `${avgRating}<span class="text-base text-zinc-500">/5</span>`;
+
+  const logsList = document.getElementById('owner-staff-logs');
+  const realLogs = [];
+  db_local.timeins.forEach(t => {
+    realLogs.push({
+      staff: t.staff,
+      type: "Clock In",
+      location: t.location,
+      timestamp: t.timestamp
+    });
+  });
+  db_local.activity.forEach(a => {
+    realLogs.push({
+      staff: a.staff,
+      type: a.desc || a.type || '',
+      location: a.location,
+      timestamp: a.timestamp
+    });
+  });
+  realLogs.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+  if (logsList) {
+    logsList.innerHTML = realLogs.map(log => {
+      const date = new Date(log.timestamp);
+      const timeStr = formatTime12(date.toTimeString().slice(0,5));
+      return `
+      <div class="p-4 flex items-start gap-4 hover:bg-white/[0.02] transition-colors">
+        <div class="w-9 h-9 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold shrink-0 border border-amber-500/20 text-sm">
+          ${log.staff.charAt(0)}
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex justify-between items-start gap-2">
+            <p class="text-white text-sm font-medium">${log.staff}</p>
+            <span class="text-[9px] bg-red-500/10 text-red-400 px-2 py-0.5 rounded border border-red-500/20 font-bold uppercase shrink-0">🔒 Locked</span>
+          </div>
+          <p class="text-zinc-500 text-xs mt-0.5">${log.type}</p>
+          ${log.location ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(log.location)}" target="_blank" class="inline-flex items-center gap-1 mt-1 text-blue-400 hover:text-blue-300 text-xs"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${log.location}</a>` : ''}
+          <p class="text-zinc-600 text-[10px] mt-1 font-mono">${timeStr}</p>
+        </div>
+      </div>`;
+    }).join('') || `<div class="p-8 text-center text-zinc-600 italic">No logs recorded yet.</div>`;
+  }
+
+  const tbody = document.getElementById('owner-bookings');
+  if (tbody) {
+    tbody.innerHTML = db_local.bookings.map(b => {
+      const isCompleted = b.status === 'Completed' || (b.amount && b.amount > 0);
+      const badgeColor = isCompleted ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-blue-500/10 text-blue-400 border-blue-500/20';
+      const statusText = isCompleted ? 'Completed' : (b.status || 'Confirmed');
+      const amountText = b.amount ? `₱${b.amount.toLocaleString()}` : '—';
+      return `
+      <tr class="hover:bg-white/[0.02] transition-colors">
+        <td class="px-5 py-3 text-white font-medium text-sm">${b.guest || b.bookedBy || 'Guest'}</td>
+        <td class="px-5 py-3 text-zinc-400 text-sm">${b.date} <span class="text-zinc-600 font-mono ml-1">${formatTime12(b.time)}</span></td>
+        <td class="px-5 py-3 text-zinc-400 text-sm text-center">${b.bookedPax || b.pax || 0}</td>
+        <td class="px-5 py-3 text-amber-400 font-mono text-sm font-bold">${amountText}</td>
+        <td class="px-5 py-3">
+          <span class="px-2 py-1 ${badgeColor} border rounded text-[10px] uppercase font-bold tracking-widest">${statusText}</span>
+        </td>
+        <td class="px-5 py-3 text-zinc-500 text-xs font-mono">${b.contact || '—'}</td>
+        <td class="px-5 py-3 text-right">
+          <button onclick="openEditBookingModal('${b.firestoreId}')" class="px-3 py-1.5 bg-amber-500/10 text-amber-400 hover:bg-amber-500 hover:text-black border border-amber-500/30 rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
+            Edit Order
+          </button>
+        </td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="7" class="px-5 py-8 text-center text-zinc-600 italic">No bookings recorded yet.</td></tr>`;
+  }
+
+  const { breakdown } = computeRevenueBreakdown();
+  const revList = document.getElementById('owner-revenue');
+  if (revList) {
+    if (breakdown.length === 0) {
+      revList.innerHTML = `<div class="p-6 text-center text-zinc-600 italic text-sm">No sales recorded yet.</div>`;
+    } else {
+      revList.innerHTML = breakdown.map(r => `
+        <div>
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-sm text-zinc-300 font-medium">${r.label}</span>
+            <div class="text-right">
+              <span class="text-sm text-amber-400 font-bold font-mono">₱${r.amount.toLocaleString()}</span>
+              <span class="text-zinc-600 text-xs ml-2">${r.pct}%</span>
+            </div>
+          </div>
+          <div class="w-full bg-black/60 rounded-full h-2 border border-white/5">
+            <div class="bg-gradient-to-r from-amber-600 to-amber-400 h-2 rounded-full transition-all duration-700" style="width:${r.pct}%"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  const popularDishes = computeMostOrderedFood();
+  const popularList = document.getElementById('owner-popular-dishes');
+  if (popularList) {
+    if (popularDishes.length === 0) {
+      popularList.innerHTML = `<div class="p-8 text-center text-zinc-600 italic text-sm">No food items ordered yet.</div>`;
+    } else {
+      popularList.innerHTML = popularDishes.map((food, idx) => {
+        const rankColors = ['text-amber-400', 'text-zinc-300', 'text-amber-700'];
+        const rankColor = rankColors[idx] || 'text-zinc-500';
+        return `
+        <div class="py-3 flex items-center justify-between gap-3 text-sm">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="font-mono font-bold text-base ${rankColor}">#${idx + 1}</span>
+            <div class="min-w-0">
+              <p class="text-white font-medium truncate">${food.name}</p>
+              <p class="text-zinc-500 text-xs font-mono">₱${food.revenue.toLocaleString()} total</p>
+            </div>
+          </div>
+          <span class="text-zinc-400 font-mono font-bold shrink-0 bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">${food.quantity} ordered</span>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  const fbList = document.getElementById('owner-feedback');
+  if (fbList) {
+    fbList.innerHTML = db_local.feedback.map(fb => `
+      <div class="p-5 flex gap-4 hover:bg-white/[0.02] transition-colors ${fb.read?'':'bg-amber-500/[0.02]'}">
+        <div class="w-9 h-9 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold shrink-0 text-sm border border-purple-500/20">
+          ${fb.user.charAt(0)}
+        </div>
+        <div class="flex-1">
+          <div class="flex justify-between items-start">
+            <p class="text-white text-sm font-medium">${fb.user}</p>
+            <div class="flex gap-0.5">${Array(fb.rating||5).fill(0).map(()=>'<span class="text-amber-400 text-xs">★</span>').join('')}</div>
+          </div>
+          <p class="text-zinc-400 text-sm mt-1">${fb.msg}</p>
+          <p class="text-zinc-600 text-xs mt-1 font-mono">${fb.time}</p>
+        </div>
+      </div>
+    `).join('') || `<div class="p-8 text-center text-zinc-600 italic">No feedback received yet.</div>`;
+  }
 }
 
 // ---- RENDERING ----
@@ -354,6 +767,14 @@ function renderData() {
     totalGuestsEl.innerText = db_local.slots.reduce((sum, s) => sum + (s.bookedPax || 0), 0);
   }
   document.getElementById('stat-feedback-count').innerText = db_local.feedback.filter(f=>!f.read).length;
+  
+  // Real-time update for owner view if active
+  const ownerPanel = document.getElementById('owner-panel');
+  if (ownerPanel && ownerPanel.style.display === 'flex') {
+    renderOwnerData();
+    renderReport();
+  }
+
   setTimeout(renderCharts, 100);
 }
 
@@ -491,7 +912,7 @@ function renderMenu() {
 function renderStaffActivity() {
   const list = document.getElementById('activity-logs-list');
   if(!list) return;
-  const fmt = iso => { const d=new Date(iso); return `${d.toLocaleDateString()} at ${formatTime12(d.toTimeString().slice(0,5))}`; };
+  const fmt = iso => { const d=new Date(iso); return formatTime12(d.toTimeString().slice(0,5)); };
   list.innerHTML = db_local.activity.map(log=>`
     <div class="p-6 flex flex-col md:flex-row gap-6 hover:bg-white/[0.02] transition-colors">
       <div class="shrink-0 w-12 h-12 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center font-bold text-lg border border-amber-500/20">${log.staff.charAt(0)}</div>
@@ -565,7 +986,6 @@ function renderTimeInRecords() {
           </span>
         </div>
         <p class="text-amber-400 font-mono text-xs mt-0.5 font-bold">${entry.timeStr}</p>
-        <p class="text-zinc-500 text-xs mt-0.5">${entry.dateStr}</p>
         <div class="mt-1.5">
           <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.location)}" target="_blank" class="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 text-xs transition-colors">
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
@@ -1406,10 +1826,125 @@ window.showNotification = function(title, message, type = 'info') {
   setTimeout(() => { notification.remove(); }, 4000);
 };
 
-// Use addEventListener so we don't overwrite the module script's load handler
+window._editingBookingItems = [];
+
+function openEditBookingModal(bookingId) {
+  window._currentEditingBookingId = bookingId;
+  const booking = db_local.bookings.find(b => b.firestoreId === bookingId || b.id === bookingId);
+  if (!booking) {
+    showToast('Booking not found', 'error');
+    return;
+  }
+
+  document.getElementById('edit-booking-guest').textContent = `Guest: ${booking.guest || booking.bookedBy || 'Guest'}`;
+  document.getElementById('edit-booking-amount').value = booking.amount || 0;
+  window._editingBookingItems = booking.itemsOrdered ? JSON.parse(JSON.stringify(booking.itemsOrdered)) : [];
+
+  renderEditBookingMenuList();
+  openModal('edit-booking-modal');
+}
+window.openEditBookingModal = openEditBookingModal;
+
+function closeEditBookingModal() {
+  closeModal('edit-booking-modal');
+  window._currentEditingBookingId = null;
+  window._editingBookingItems = [];
+}
+window.closeEditBookingModal = closeEditBookingModal;
+
+function renderEditBookingMenuList() {
+  const container = document.getElementById('edit-booking-menu-list');
+  if (!container) return;
+
+  if (!db_local.menu || db_local.menu.length === 0) {
+    container.innerHTML = `<p class="text-zinc-500 italic text-center py-4">No menu items found. Please add items in the Menu Manager.</p>`;
+    return;
+  }
+
+  container.innerHTML = db_local.menu.map(m => {
+    const existing = window._editingBookingItems.find(item => item.name === m.name);
+    const qty = existing ? existing.quantity : 0;
+    
+    return `
+      <div class="flex items-center justify-between py-3 text-sm">
+        <div class="min-w-0 pr-2">
+          <p class="text-white font-medium truncate">${m.name}</p>
+          <p class="text-zinc-500 text-xs font-mono">₱${m.price.toLocaleString()} (${m.category})</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="updateEditBookingItemQty('${encodeURIComponent(m.name)}', ${qty - 1}, ${m.price}, '${m.category}')" 
+            class="w-8 h-8 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors flex items-center justify-center font-bold text-zinc-400 hover:text-white"
+            ${qty === 0 ? 'disabled style="opacity:0.3; cursor:not-allowed;"' : ''}>
+            -
+          </button>
+          <span class="w-6 text-center font-mono font-bold text-white">${qty}</span>
+          <button type="button" onclick="updateEditBookingItemQty('${encodeURIComponent(m.name)}', ${qty + 1}, ${m.price}, '${m.category}')" 
+            class="w-8 h-8 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 transition-colors flex items-center justify-center font-bold text-zinc-400 hover:text-white">
+            +
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+window.renderEditBookingMenuList = renderEditBookingMenuList;
+
+function updateEditBookingItemQty(nameEncoded, newQty, price, category) {
+  const name = decodeURIComponent(nameEncoded);
+  const index = window._editingBookingItems.findIndex(item => item.name === name);
+  
+  if (newQty <= 0) {
+    if (index !== -1) {
+      window._editingBookingItems.splice(index, 1);
+    }
+  } else {
+    if (index !== -1) {
+      window._editingBookingItems[index].quantity = newQty;
+    } else {
+      window._editingBookingItems.push({ name, category, price, quantity: newQty });
+    }
+  }
+
+  let autoAmount = 0;
+  window._editingBookingItems.forEach(item => {
+    autoAmount += (item.price || 0) * (item.quantity || 1);
+  });
+  const amountInput = document.getElementById('edit-booking-amount');
+  if (amountInput) amountInput.value = autoAmount;
+
+  renderEditBookingMenuList();
+}
+window.updateEditBookingItemQty = updateEditBookingItemQty;
+
+async function saveBookingOrder() {
+  const bookingId = window._currentEditingBookingId;
+  if (!bookingId) return;
+
+  const amountInput = document.getElementById('edit-booking-amount');
+  const amountVal = amountInput ? parseFloat(amountInput.value) || 0 : 0;
+  
+  const { db, doc, updateDoc } = window._fb;
+  
+  try {
+    const bookingRef = doc(db, 'bookings', bookingId);
+    
+    await updateDoc(bookingRef, {
+      amount: amountVal,
+      itemsOrdered: window._editingBookingItems,
+      status: 'Completed'
+    });
+    
+    showToast('Booking order updated successfully!', 'success');
+    closeEditBookingModal();
+  } catch (err) {
+    console.error('Error updating booking order:', err);
+    showToast('Failed to save booking order: ' + (err.message || err), 'error');
+  }
+}
+window.saveBookingOrder = saveBookingOrder;
+
 window.addEventListener('load', () => { renderData(); startLiveClock(); });
 
-// Expose all interactive functions on window for onclick= handlers
 window.switchTab = switchTab;
 window.toggleSidebar = toggleSidebar;
 window.openModal = openModal;
