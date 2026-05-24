@@ -41,6 +41,28 @@ onAuthStateChanged(auth, (user) => {
 
   if (isAdmin) {
     document.body.style.visibility = 'visible';
+    
+    // Set logged-in user display details
+    const staffName = (user && user.displayName) || localStorage.getItem('userName') || (user && user.email) || 'Staff';
+    const staffEmail = (user && user.email) || localStorage.getItem('userEmail') || '';
+    const staffPhoto = (user && user.photoURL) || localStorage.getItem('userPhoto') || '';
+
+    const timeinInput = document.getElementById('timein-staff');
+    if (timeinInput) timeinInput.value = staffName;
+    const activityInput = document.getElementById('activity-staff');
+    if (activityInput) activityInput.value = staffName;
+
+    const headerName = document.getElementById('admin-header-name');
+    if (headerName) headerName.textContent = staffName;
+    const headerRole = document.getElementById('admin-header-role');
+    if (headerRole) {
+      headerRole.textContent = staffEmail === 'chefbustercuisine@gmail.com' ? 'Owner / Admin' : 'Staff / Admin';
+    }
+    const headerAvatar = document.getElementById('admin-header-avatar');
+    if (headerAvatar) {
+      headerAvatar.src = staffPhoto || `https://ui-avatars.com/api/?name=${encodeURIComponent(staffName)}&background=ea580c&color=fff`;
+    }
+
     // Wait for _fb to be ready before starting listeners
     window._fbReady.then(() => {
       if (typeof window._startFirestoreListeners === 'function') {
@@ -267,7 +289,7 @@ function renderOwnerData() {
   const logsList = document.getElementById('owner-staff-logs');
   logsList.innerHTML = ownerData.fullStaffLogs.map(log => {
     const date = new Date(log.timestamp);
-    const timeStr = `${date.toLocaleDateString()} at ${formatTime12(date.toTimeString().slice(0,5))}`;
+    const timeStr = formatTime12(date.toTimeString().slice(0,5));
     return `
     <div class="p-4 flex items-start gap-4 hover:bg-white/[0.02] transition-colors">
       <div class="w-9 h-9 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold shrink-0 border border-amber-500/20 text-sm">
@@ -491,7 +513,7 @@ function renderMenu() {
 function renderStaffActivity() {
   const list = document.getElementById('activity-logs-list');
   if(!list) return;
-  const fmt = iso => { const d=new Date(iso); return `${d.toLocaleDateString()} at ${formatTime12(d.toTimeString().slice(0,5))}`; };
+  const fmt = iso => { const d=new Date(iso); return formatTime12(d.toTimeString().slice(0,5)); };
   list.innerHTML = db_local.activity.map(log=>`
     <div class="p-6 flex flex-col md:flex-row gap-6 hover:bg-white/[0.02] transition-colors">
       <div class="shrink-0 w-12 h-12 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center font-bold text-lg border border-amber-500/20">${log.staff.charAt(0)}</div>
@@ -565,7 +587,6 @@ function renderTimeInRecords() {
           </span>
         </div>
         <p class="text-amber-400 font-mono text-xs mt-0.5 font-bold">${entry.timeStr}</p>
-        <p class="text-zinc-500 text-xs mt-0.5">${entry.dateStr}</p>
         <div class="mt-1.5">
           <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.location)}" target="_blank" class="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 text-xs transition-colors">
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
