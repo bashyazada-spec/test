@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, collection, doc, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, sendPasswordResetEmail, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, sendPasswordResetEmail, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 // Firebase init promise - resolved when ready
 window._fbReady = new Promise((resolve) => {
@@ -23,7 +23,7 @@ const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 
 // Expose Firebase helpers globally for inline script / other usages
-window._fb = { db, auth, googleProvider, collection, doc, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, query, orderBy, writeBatch, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail };
+window._fb = { db, auth, googleProvider, collection, doc, getDocs, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, query, orderBy, writeBatch, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile };
 if (window._resolveFb) window._resolveFb(window._fb);
 
 // Listen to auth state changes
@@ -796,8 +796,14 @@ async function submitAuth() {
 
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
+    const displayName = document.getElementById('auth-display-name').value.trim();
     const adminKey = document.getElementById('auth-admin-key').value.trim();
     const submitBtn = document.getElementById('auth-submit-btn');
+
+    if (currentAuthMode === 'register' && !displayName) {
+        showToast("Please enter your display name.");
+        return;
+    }
 
     if (!email || !password) {
         showToast("Please enter both email and password.");
@@ -825,11 +831,14 @@ async function submitAuth() {
     submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
 
     try {
-        const { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, db, doc, getDoc, setDoc } = window._fb;
+        const { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, db, doc, getDoc, setDoc } = window._fb;
         let userCredential;
 
         if (currentAuthMode === 'register') {
             userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            if (displayName) {
+                await updateProfile(userCredential.user, { displayName: displayName });
+            }
         } else {
             userCredential = await signInWithEmailAndPassword(auth, email, password);
         }
@@ -839,10 +848,12 @@ async function submitAuth() {
 
         // ── CHECK FIRESTORE FOR SAVED ROLE ─────────────────────────────
         let savedRole = null;
+        let savedDisplayName = null;
         try {
             const userDoc = await getDoc(doc(db, 'users', user.uid));
             if (userDoc.exists()) {
                 savedRole = userDoc.data().role;
+                savedDisplayName = userDoc.data().displayName;
             }
         } catch(e) {
             console.warn('Could not read user role from Firestore:', e);
@@ -862,13 +873,16 @@ async function submitAuth() {
             role = 'admin';  // First-time promotion via secret key
         }
 
+        // Determine final display name
+        const finalDisplayName = (currentAuthMode === 'register') ? displayName : (savedDisplayName || user.displayName || user.email);
+
         // ── SAVE ROLE TO FIRESTORE ─────────────────────────────────────
         // Always update Firestore so admin status persists across devices/logouts
         try {
             await setDoc(doc(db, 'users', user.uid), {
                 email: user.email,
                 role: role,
-                displayName: user.displayName || user.email,
+                displayName: finalDisplayName,
                 photoURL: user.photoURL || '',
                 updatedAt: new Date().toISOString()
             }, { merge: true });
@@ -879,7 +893,7 @@ async function submitAuth() {
         localStorage.setItem('userToken', user.uid);
         localStorage.setItem('userRole', role);
         localStorage.setItem('userEmail', user.email);
-        localStorage.setItem('userName', user.displayName || user.email);
+        localStorage.setItem('userName', finalDisplayName);
         localStorage.setItem('userPhoto', user.photoURL || '');
 
         const isAdmin = role === 'admin';
@@ -888,6 +902,7 @@ async function submitAuth() {
         document.getElementById('auth-email').value = '';
         document.getElementById('auth-password').value = '';
         document.getElementById('auth-admin-key').value = '';
+        document.getElementById('auth-display-name').value = '';
 
         updateSessionUI();
         closeAuthModal();
